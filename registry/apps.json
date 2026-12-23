@@ -35,7 +35,7 @@
             "whkdlr"
           ],
           "idPatterns": [
-            "PWL[A-Za-z0-9]{9,10}"
+            "PWL\\d[A-F0-9]{9}"
           ]
         },
         {
@@ -132,7 +132,7 @@
             "whkdlr"
           ],
           "idPatterns": [
-            "PWL[A-Za-z0-9]{9,10}"
+            "SPWL\\d[A-F0-9]{9}"
           ]
         },
         {
@@ -226,7 +226,7 @@
             "whkdlr"
           ],
           "idPatterns": [
-            "PWL[A-Za-z0-9]{9,10}"
+            "PWL\\d[A-F0-9]{9}"
           ]
         },
         {

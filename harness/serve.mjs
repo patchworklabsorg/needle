@@ -32,9 +32,9 @@ const SELVAGE = "http://localhost:4313";
 // may be signed in and still get no people back, which is the second half of
 // the test.
 const PEOPLE = [
-  { name: "Ada Lovelace", email: "ada@patchworklabs.org", pid: "PWL5A1B2C3D4", path: "/admin/users/PWL5A1B2C3D4" },
-  { name: "Grace Hopper", email: "grace@patchworklabs.org", pid: "PWL6E5F7A8B9", path: "/admin/users/PWL6E5F7A8B9" },
-  { name: "Adeline Kent", email: "adeline@patchworklabs.org", pid: "PWL1C2D3E4F5", path: "/admin/users/PWL1C2D3E4F5" }
+  { name: "Ada Lovelace", email: "ada@patchworklabs.org", pid: "PWL8724F96B89", path: "/admin/users/PWL8724F96B89" },
+  { name: "Grace Hopper", email: "grace@patchworklabs.org", pid: "PWL6E5F7A8B9C", path: "/admin/users/PWL6E5F7A8B9C" },
+  { name: "Adeline Kent", email: "adeline@patchworklabs.org", pid: "PWL1C2D3E4F5A", path: "/admin/users/PWL1C2D3E4F5A" }
 ];
 
 const SESSIONS = {
@@ -292,14 +292,14 @@ const kraterHome = ({ dead = false, slow = false } = {}) => `<!DOCTYPE html>
     </button>
   </p>
   <p class="muted">Try <strong>ada</strong>: the people come from Weave, and Enter opens Weave in a new tab.<br>
-     Try <strong>PWL5A1B2C3D4</strong>: a pasted id names its own app, with nothing to ask.</p>
+     Try <strong>PWL8724F96B89</strong>: a pasted id names its own app, with nothing to ask.</p>
 
   <!-- Selvage's idPatterns entry is deliberately malformed. It is the check
        that one bad pattern in the registry costs that app its id shapes and
        leaves the rest of the bar working. Do not "fix" it. -->
   <pw-command-bar local-search="/search.json" app-name="Krater">
     <script type="application/json" data-command-bar-registry>
-      { "apps": [ { "key": "krater", "name": "Krater", "origin": "${KRATER}", "hue": "sky", "prefixes": ["cnslk"], "idPatterns": ["PTN-[0-9]{4}"] }, { "key": "weave", "name": "Weave", "origin": "${WEAVE}", "search": "/admin/search.json${slow ? "?slow=1" : ""}", "hue": "grape", "prefixes": ["usr","grp"], "idPatterns": ["PWL[A-Za-z0-9]{9,10}"] }, { "key": "selvage", "name": "Selvage", "origin": "${SELVAGE}", "hue": "violet", "prefixes": ["cnsls"], "idPatterns": ["(][bad"] }${dead ? ', { "key": "quilt", "name": "Quilt", "origin": "http://localhost:4399", "search": "/search.json", "hue": "teal", "prefixes": ["tup"] }' : ""} ] }
+      { "apps": [ { "key": "krater", "name": "Krater", "origin": "${KRATER}", "hue": "sky", "prefixes": ["cnslk"], "idPatterns": ["PTN-[0-9]{4}"] }, { "key": "weave", "name": "Weave", "origin": "${WEAVE}", "search": "/admin/search.json${slow ? "?slow=1" : ""}", "hue": "grape", "prefixes": ["usr","grp"], "idPatterns": ["PWL\\\\d[A-F0-9]{9}"] }, { "key": "selvage", "name": "Selvage", "origin": "${SELVAGE}", "hue": "violet", "prefixes": ["cnsls"], "idPatterns": ["(][bad"] }${dead ? ', { "key": "quilt", "name": "Quilt", "origin": "http://localhost:4399", "search": "/search.json", "hue": "teal", "prefixes": ["tup"] }' : ""} ] }
     </script>
 
     <dialog class="cmdk" data-command-bar-dialog closedby="any" aria-label="Search and commands">

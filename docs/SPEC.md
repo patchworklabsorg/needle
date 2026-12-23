@@ -118,9 +118,10 @@ The registry's `prefixes` and `idPatterns` are a hand copy of
 `encoded-id-prefixes.md`. That copy will drift, and that drift is the concrete
 case for serving these facts from one place. See "The internal API" below.
 
-`encoded-id-prefixes.md` is inconsistent about the Weave user id: it says "`PWL`
-and 10 characters" and gives `PWL5A1B2C3D4`, which is nine. The pattern takes
-both until the doc is fixed.
+A pattern may differ per environment, which is why the registry is per
+environment. Weave's user id is `PWL` and ten characters in production, and
+`SPWL` and ten on staging, so a staging id can never pass for a real one
+(`Weave.p_id_prefix`).
 
 ## What this widens
 
