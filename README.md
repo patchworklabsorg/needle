@@ -25,6 +25,7 @@ policy of its own.
 | Why it is built this way | [docs/SPEC.md](docs/SPEC.md) |
 | What an app must serve | [docs/PROTOCOL.md](docs/PROTOCOL.md) |
 | How to add it to an app | [docs/ADOPTION.md](docs/ADOPTION.md) |
+| How it reaches each app's data, and what an agent would use | [docs/FEDERATION.md](docs/FEDERATION.md) |
 | The apps and their origins | [registry/apps.json](registry/apps.json) |
 
 ## Try it
