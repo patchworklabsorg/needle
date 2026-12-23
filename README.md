@@ -38,15 +38,28 @@ Search `ada`. Two ports on localhost are different origins on the same site,
 which is the relationship the real hosts have, so the harness exercises the
 real cross-origin credentialed request.
 
-- The people come from <http://localhost:4312>, which stands in for Weave.
-- Sign in and out there to see the signed-out row and the no-rights case.
-  `?as=member` signs in a person who may not search.
-- `http://localhost:4311/?dead=1` adds a peer that is not running.
+Three origins run: Krater on 4311, Weave on 4312 and Selvage on 4313. Weave
+returns a row that Selvage owns, the way it does today with `SelvageLink`.
+
+| To see | Do this |
+|---|---|
+| results from another app | sign in at <http://localhost:4312/sign-in?as=admin>, then search `ada` |
+| a person with no right to search | `/sign-in?as=member` on 4312 |
+| the signed-out offer | `/sign-out` on 4312 |
+| an app that is down | `http://localhost:4311/?dead=1` |
+| an app that is slow | `http://localhost:4311/?slow=1` |
 
 ## Status
 
-Proven in a browser against two origins: federated results, the new tab, the
-permission filter, the signed-out offer, and one app being down.
+Proven in a browser against three origins: results from several apps at once,
+the new tab, a row one app serves and another owns, the permission filter, the
+signed-out offer, a slow app, and an app that is down. Checked at 380px and in
+dark mode.
+
+Proven against a mock Weave, not the real one. The mock answers the protocol
+correctly by construction, which real Weave does not: its admin controllers
+refuse by redirecting, so the search endpoint needs a change before it can
+join. See [ADOPTION.md](docs/ADOPTION.md).
 
 No real app has adopted it yet. Krater, Quilt and Stash still need a search
-endpoint. There is no automated test suite.
+endpoint. There is no automated test suite; the harness is driven by hand.
