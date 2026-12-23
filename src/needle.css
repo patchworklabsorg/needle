@@ -1,0 +1,266 @@
+/* Needle: the Patchwork command bar.
+ *
+ * Every value here comes from a token. The token names are the same in every
+ * Patchwork app and each app sets its own values (internal-docs design/tokens.md),
+ * so this file is dropped in as it is and the bar comes out wearing the app it
+ * is in.
+ *
+ * Two tokens belong to the bar. An app sets them once, next to its own tokens,
+ * to its lead patch:
+ *
+ *   --cmdk-accent        the lead patch         (Weave: var(--color-grape))
+ *   --cmdk-accent-soft   its soft companion    (Weave: var(--color-grape-soft))
+ *
+ * Without them the bar falls back to ink, which is correct but plain. The
+ * fallback is deliberate: a new app renders a usable bar before it has picked
+ * a lead patch, and never borrows Weave's grape by accident.
+ */
+
+pw-command-bar {
+  display: contents;
+}
+
+/* Fail open. If the script never loads, the dialog stays closed and the page
+ * is untouched; nothing is hidden waiting for an upgrade that may not come. */
+
+.cmdk {
+  width: min(40rem, calc(100vw - 2rem));
+  max-height: min(32rem, calc(100dvh - 4rem));
+  margin: 10vh auto auto;
+  padding: 0;
+  border: 1px dashed var(--color-seam);
+  border-radius: var(--radius-card);
+  background-color: var(--color-paper);
+  color: var(--color-ink);
+  box-shadow: var(--shadow-overlay);
+  display: none;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.cmdk[open] {
+  display: flex;
+  animation: cmdk-in var(--duration-base) var(--ease-out);
+}
+
+@keyframes cmdk-in {
+  from {
+    opacity: 0;
+    transform: translateY(-0.5rem) scale(0.985);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cmdk[open] {
+    animation: none;
+  }
+}
+
+.cmdk::backdrop {
+  background-color: light-dark(rgb(42 32 80 / 0.35), rgb(0 0 0 / 0.6));
+  backdrop-filter: blur(2px);
+  /* ::backdrop is not a scroll container, so it would ignore overscroll-behavior
+   * without this. Both rules together stop a scroll over the bar reaching the
+   * page behind it. */
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.cmdk:modal {
+  overscroll-behavior: contain;
+}
+
+.cmdk-input-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.875rem 1rem;
+  border-bottom: 1px solid var(--color-hairline);
+}
+
+.cmdk-input-row > svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  color: var(--color-ink-faint);
+  flex: none;
+}
+
+.cmdk-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 1rem;
+  color: var(--color-ink);
+}
+
+.cmdk-input:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+.cmdk-input::placeholder {
+  color: var(--color-ink-faint);
+}
+
+.cmdk-list {
+  overflow-y: auto;
+  padding: 0.5rem;
+  flex: 1;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-seam) transparent;
+}
+
+.cmdk-section-title {
+  padding: 0.5rem 0.625rem 0.25rem;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-ink-faint);
+}
+
+.cmdk-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.5rem 0.625rem;
+  border-radius: var(--radius-control);
+  text-align: left;
+  font-size: 0.875rem;
+  color: var(--color-ink);
+  cursor: pointer;
+  scroll-margin: 0.5rem;
+}
+
+.cmdk-item > svg {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+  color: var(--color-ink-faint);
+}
+
+.cmdk-item[aria-selected="true"] {
+  background-color: var(--cmdk-accent-soft, var(--color-panel));
+}
+
+.cmdk-item[aria-selected="true"] > svg {
+  color: var(--cmdk-accent, var(--color-ink-soft));
+}
+
+.cmdk-item-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cmdk-item-hint {
+  font-size: 0.75rem;
+  color: var(--color-ink-faint);
+  white-space: nowrap;
+}
+
+/* ── A row that leaves this app ─────────────────────────────────────────
+ *
+ * A peer row opens another app in a new tab, which is a bigger thing than
+ * moving inside the app you are in. It says so in words, not by color alone:
+ * a seam line on the leading edge, and the app's name at the end of the row.
+ */
+
+.cmdk-item--peer {
+  border-left: 2px dashed var(--color-seam);
+  padding-left: calc(0.625rem - 2px);
+}
+
+.cmdk-item-away {
+  flex: none;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: lowercase;
+  color: var(--color-ink-faint);
+  border: 1px dashed var(--color-seam);
+  border-radius: 999px;
+  padding: 0.0625rem 0.5rem;
+  white-space: nowrap;
+}
+
+.cmdk-item--peer[aria-selected="true"] .cmdk-item-away {
+  color: var(--cmdk-accent, var(--color-ink-soft));
+  border-color: currentColor;
+}
+
+/* An app that did not answer. Not a button: there is nothing to click. */
+.cmdk-note {
+  padding: 0.5rem 0.625rem;
+  font-size: 0.75rem;
+  color: var(--color-ink-faint);
+}
+
+.cmdk-empty {
+  padding: 2rem 1rem;
+  text-align: center;
+  font-size: 0.875rem;
+  color: var(--color-ink-faint);
+}
+
+.cmdk-foot {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.5rem 1rem;
+  border-top: 1px solid var(--color-hairline);
+  background-color: var(--color-panel);
+  font-size: 0.75rem;
+  color: var(--color-ink-faint);
+}
+
+.cmdk-foot span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+/* ── The trigger in a top bar ───────────────────────────────────────────── */
+
+.cmdk-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 2.25rem;
+  padding: 0 0.75rem;
+  border: 1px dashed var(--color-seam);
+  border-radius: var(--radius-control);
+  background-color: var(--color-paper);
+  color: var(--color-ink-faint);
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.cmdk-trigger:hover {
+  border-color: var(--color-seam);
+  color: var(--color-ink-soft);
+}
+
+.cmdk-trigger svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.cmdk-trigger-label {
+  display: none;
+}
+
+.cmdk-trigger .kbd {
+  display: none;
+}
+
+@media (min-width: 40rem) {
+  .cmdk-trigger .kbd {
+    display: inline-flex;
+  }
+}

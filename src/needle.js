@@ -1,0 +1,643 @@
+// Needle: the Patchwork command bar.
+//
+// One dependency-free custom element, <pw-command-bar>, that every Patchwork
+// app embeds. It searches the app it is in and every peer app the person can
+// open, and routes a peer result into that app in a new tab.
+//
+// Light DOM on purpose. The design guide (internal-docs design/README.md) says
+// token names are the same in every app and each app sets its own values, so
+// the bar must inherit the host app's tokens. A shadow root would cut it off
+// from them and each app would have to re-declare every value.
+//
+// The element carries no policy. Each app answers for its own records, as the
+// signed-in person, with its own policies (Weave: app/policies/admin). The bar
+// only asks and draws.
+
+const RECENT_KEY = "patchwork:command-bar:recent";
+const RECENT_MAX = 5;
+
+/** Peers get their own budget: a slow app must never hold up the bar. */
+const PEER_TIMEOUT_MS = 2500;
+const DEBOUNCE_MS = 180;
+const MIN_LENGTH = 2;
+
+/** Rows the bar draws itself, with no template in the host page. */
+const BUILT_IN_ICON = "circle-dot";
+
+export class CommandBar extends HTMLElement {
+  #dialog;
+  #input;
+  #list;
+  #staticPane;
+  #resultsPane;
+  #emptyNote;
+  #controller = null;
+  #timer = null;
+  #selected = -1;
+  #optionCount = 0;
+  #recent = [];
+  #peers = [];
+  #sources = [];
+  #ready = false;
+  /** Query whose results are currently drawn, so a late reply cannot overwrite a newer one. */
+  #drawnFor = "";
+
+  connectedCallback() {
+    // connectedCallback runs again on every insertion; setup must be idempotent.
+    if (this.#ready) return;
+    this.#ready = true;
+
+    this.#dialog = this.querySelector("[data-command-bar-dialog]");
+    this.#input = this.querySelector("[data-command-bar-input]");
+    this.#list = this.querySelector("[data-command-bar-list]");
+    this.#staticPane = this.querySelector("[data-command-bar-static]");
+    this.#resultsPane = this.querySelector("[data-command-bar-results]");
+    this.#emptyNote = this.querySelector("[data-command-bar-empty]");
+
+    if (!this.#dialog || !this.#input) {
+      console.warn("pw-command-bar: no dialog or input in the element; the bar stays off.");
+      return;
+    }
+
+    this.#recent = this.#loadRecent();
+    this.#sources = this.#readSources();
+    this.#peers = this.#sources.filter((source) => source.kind === "peer");
+
+    window.addEventListener("keydown", this.#onKeydown);
+    window.addEventListener("click", this.#onTriggerClick);
+
+    this.#input.addEventListener("input", () => this.#onInput());
+    this.#input.addEventListener("keydown", (event) => this.#onInputKeydown(event));
+    this.#list?.addEventListener("click", (event) => this.#onListClick(event));
+    this.#list?.addEventListener("mousemove", (event) => this.#onListHover(event));
+
+    this.#installLightDismiss();
+  }
+
+  disconnectedCallback() {
+    window.removeEventListener("keydown", this.#onKeydown);
+    window.removeEventListener("click", this.#onTriggerClick);
+    this.#controller?.abort();
+    clearTimeout(this.#timer);
+    this.#ready = false;
+  }
+
+  // ── Where results come from ────────────────────────────────────────────
+
+  // Two kinds of source, both declared by the host app's server, never by the
+  // person typing:
+  //
+  //   local — this app's own search endpoint, a path on this origin.
+  //   peer  — another Patchwork app, by absolute origin, from the registry.
+  //
+  // The registry is the allowlist. A result is only ever opened at an origin
+  // that is in it, so a peer that is compromised or returns a bad row cannot
+  // send anybody to an unrelated site (see #safeUrl).
+  #readSources() {
+    const sources = [];
+
+    const localPath = this.getAttribute("local-search");
+    if (localPath) {
+      sources.push({
+        kind: "local",
+        key: "local",
+        name: this.getAttribute("app-name") || "This app",
+        origin: window.location.origin,
+        url: new URL(localPath, window.location.origin)
+      });
+    }
+
+    const raw = this.querySelector("[data-command-bar-registry]")?.textContent;
+    if (!raw) return sources;
+
+    let registry;
+    try {
+      registry = JSON.parse(raw);
+    } catch (error) {
+      console.warn("pw-command-bar: the registry is not valid JSON; peers are off.", error);
+      return sources;
+    }
+
+    for (const app of registry.apps || []) {
+      if (!app.origin || !app.search) continue;
+      let url;
+      try {
+        url = new URL(app.search, app.origin);
+      } catch {
+        continue;
+      }
+      // Only http(s), and never this app itself: its rows come from `local`.
+      if (!/^https?:$/.test(url.protocol)) continue;
+      if (url.origin === window.location.origin) continue;
+
+      sources.push({
+        kind: "peer",
+        key: app.key,
+        name: app.name || app.key,
+        origin: url.origin,
+        url,
+        icon: app.icon
+      });
+    }
+    return sources;
+  }
+
+  // ── Opening and closing ───────────────────────────────────────────────
+
+  // Bound fields, not methods: these two are added to and removed from window,
+  // so they need one stable reference each. A private method cannot be
+  // reassigned, so binding one in connectedCallback would throw.
+  #onKeydown = (event) => {
+    if (!(event.metaKey || event.ctrlKey)) return;
+    if (event.key?.toLowerCase() !== "k") return;
+    event.preventDefault();
+    this.#dialog.open ? this.close() : this.open();
+  };
+
+  #onTriggerClick = (event) => {
+    if (event.target.closest?.("[data-command-bar-trigger]")) this.open();
+  };
+
+  open() {
+    if (this.#dialog.open) return;
+    // showModal gives the inert page, the focus containment, the top layer and
+    // Esc for free. Never add role="dialog", aria-modal or a focus trap.
+    this.#dialog.showModal();
+    this.#input.value = "";
+    this.#filterStatic();
+    this.#clearResults();
+    this.#input.focus();
+  }
+
+  close() {
+    this.#controller?.abort();
+    clearTimeout(this.#timer);
+    this.#dialog.close();
+  }
+
+  // closedby="any" is on the dialog in the markup. Safari has no support for it
+  // yet, so light dismiss gets the pointer-position fallback. Press and release
+  // must both be outside, so selecting text and letting go on the backdrop does
+  // not dismiss the bar.
+  #installLightDismiss() {
+    if ("closedBy" in HTMLDialogElement.prototype) return;
+    const outside = (event) => {
+      const box = this.#dialog.getBoundingClientRect();
+      return (
+        event.clientX < box.left ||
+        event.clientX > box.right ||
+        event.clientY < box.top ||
+        event.clientY > box.bottom
+      );
+    };
+    let pressedOutside = false;
+    this.#dialog.addEventListener("pointerdown", (event) => {
+      pressedOutside = outside(event);
+    });
+    this.#dialog.addEventListener("pointerup", (event) => {
+      if (pressedOutside && outside(event)) this.close();
+    });
+  }
+
+  // ── Typing ────────────────────────────────────────────────────────────
+
+  #onInput() {
+    this.#filterStatic();
+    clearTimeout(this.#timer);
+    this.#controller?.abort();
+
+    const query = this.#query;
+    if (query.length < MIN_LENGTH) {
+      this.#clearResults();
+      return;
+    }
+    this.#timer = setTimeout(() => this.#search(query), DEBOUNCE_MS);
+  }
+
+  #onInputKeydown(event) {
+    const items = this.#visibleItems();
+    switch (event.key) {
+      case "ArrowDown":
+        event.preventDefault();
+        this.#select(Math.min(this.#selected + 1, items.length - 1), items);
+        break;
+      case "ArrowUp":
+        event.preventDefault();
+        this.#select(Math.max(this.#selected - 1, 0), items);
+        break;
+      case "Home":
+        if (!event.shiftKey) return;
+        event.preventDefault();
+        this.#select(0, items);
+        break;
+      case "End":
+        if (!event.shiftKey) return;
+        event.preventDefault();
+        this.#select(items.length - 1, items);
+        break;
+      case "Enter": {
+        const item = items[this.#selected];
+        if (!item) return;
+        event.preventDefault();
+        // ⌘↵ forces a new tab even for a row in this app.
+        this.#run(item, { newTab: event.metaKey || event.ctrlKey });
+        break;
+      }
+    }
+  }
+
+  get #query() {
+    return this.#input.value.trim();
+  }
+
+  // Static commands live in the page already, one .cmdk-item each. Typing
+  // filters them on their label and data-keywords.
+  #filterStatic() {
+    const query = this.#query.toLowerCase();
+
+    for (const item of this.#staticPane?.querySelectorAll(".cmdk-item") || []) {
+      const haystack = `${item.textContent} ${item.dataset.keywords || ""}`.toLowerCase();
+      item.hidden = query.length > 0 && !haystack.includes(query);
+    }
+    for (const section of this.#staticPane?.querySelectorAll(".cmdk-section") || []) {
+      const rows = section.querySelectorAll(".cmdk-item");
+      section.hidden = rows.length > 0 && Array.from(rows).every((row) => row.hidden);
+    }
+    // Recent belongs to the empty box only. Once there is a query, the live
+    // results answer it, and a remembered row would be a stale duplicate that
+    // happens to match on its path.
+    const recentPane = this.#staticPane?.querySelector("[data-command-bar-recent]");
+    if (query.length === 0 && this.#recent.length > 0) {
+      this.#drawRecent();
+    } else if (recentPane) {
+      recentPane.hidden = true;
+      recentPane.replaceChildren();
+    }
+
+    this.#emptyNote.hidden = this.#visibleItems().length > 0;
+    this.#select(0, this.#visibleItems(), { scroll: false });
+  }
+
+  #drawRecent() {
+    const pane = this.#staticPane?.querySelector("[data-command-bar-recent]");
+    if (!pane) return;
+    pane.replaceChildren();
+    const rows = this.#recent.map((entry) => this.#rowFor(entry)).filter(Boolean);
+    if (rows.length === 0) {
+      pane.hidden = true;
+      return;
+    }
+    pane.hidden = false;
+    pane.append(this.#sectionTitle("Recent"), ...rows);
+  }
+
+  // ── Asking every source at once ───────────────────────────────────────
+
+  async #search(query) {
+    this.#controller = new AbortController();
+    const signal = this.#controller.signal;
+
+    // Every source is asked at the same time and each one draws as it answers,
+    // so one slow or broken app only costs its own rows.
+    const found = new Map();
+    const failed = [];
+
+    await Promise.all(
+      this.#sources.map(async (source) => {
+        try {
+          const rows = await this.#ask(source, query, signal);
+          found.set(source.key, { source, rows });
+        } catch (error) {
+          if (error.name === "AbortError") return;
+          if (error.name === "SignedOutError") {
+            failed.push({ source, reason: "signed-out" });
+          } else {
+            failed.push({ source, reason: "error" });
+            console.warn(`pw-command-bar: ${source.key} search failed`, error);
+          }
+        }
+        if (signal.aborted) return;
+        this.#draw(query, found, failed);
+      })
+    );
+  }
+
+  async #ask(source, query, signal) {
+    const url = new URL(source.url);
+    url.searchParams.set("q", query);
+
+    // A peer gets its own deadline on top of the shared abort signal.
+    const timeout = source.kind === "peer" ? AbortSignal.timeout(PEER_TIMEOUT_MS) : null;
+    const response = await fetch(url, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      // The peer is a different origin on the same site, so its own Lax session
+      // cookie still rides along and it answers as the person who is signed in
+      // there. Nothing is sent about who the person is here.
+      credentials: "include",
+      mode: source.kind === "peer" ? "cors" : "same-origin",
+      redirect: "manual",
+      signal: timeout ? AbortSignal.any([signal, timeout]) : signal
+    });
+
+    // An app the person is not signed into answers 401, or redirects to its own
+    // sign-in page (which a manual redirect shows as an opaque response).
+    if (response.status === 401 || response.status === 403 || response.type === "opaqueredirect") {
+      const error = new Error(`${source.key}: signed out`);
+      error.name = "SignedOutError";
+      throw error;
+    }
+    if (!response.ok) throw new Error(`${source.key}: HTTP ${response.status}`);
+
+    const payload = await response.json();
+    const rows = Array.isArray(payload) ? payload : payload.results || [];
+    return rows.map((row) => this.#normalize(row, source)).filter(Boolean);
+  }
+
+  // The wire shape is the one every Patchwork app already serves:
+  // { type, label, hint, path }. `path` may be a path or an absolute URL, and
+  // either way it is resolved against the source's own origin, never this one.
+  #normalize(row, source) {
+    if (!row || typeof row.label !== "string") return null;
+    const href = this.#safeUrl(row.url || row.path, source);
+    if (!href) return null;
+    return {
+      type: String(row.type || "record"),
+      label: row.label,
+      hint: typeof row.hint === "string" ? row.hint : "",
+      href,
+      source
+    };
+  }
+
+  // A row may only point at the origin that served it. This is what stops a
+  // peer (or a typo in a registry) from turning the bar into an open redirect,
+  // and it drops javascript: and data: URLs.
+  #safeUrl(value, source) {
+    if (typeof value !== "string" || value === "") return null;
+    let url;
+    try {
+      url = new URL(value, source.origin);
+    } catch {
+      return null;
+    }
+    if (!/^https?:$/.test(url.protocol)) return null;
+    if (url.origin !== source.origin) return null;
+    return url.href;
+  }
+
+  // ── Drawing ───────────────────────────────────────────────────────────
+
+  #draw(query, found, failed) {
+    if (query !== this.#query) return; // a newer query is already in the box
+    this.#drawnFor = query;
+    this.#resultsPane.replaceChildren();
+
+    // This app first, then peers in registry order, so the rows do not jump
+    // around as each app answers.
+    for (const source of this.#sources) {
+      const entry = found.get(source.key);
+      if (!entry || entry.rows.length === 0) continue;
+      for (const [type, rows] of this.#byType(entry.rows)) {
+        this.#resultsPane.append(this.#section(source, type, rows));
+      }
+    }
+
+    for (const { source, reason } of failed) {
+      this.#resultsPane.append(this.#notice(source, reason));
+    }
+
+    this.#emptyNote.hidden = this.#visibleItems().length > 0;
+    this.#select(0, this.#visibleItems());
+  }
+
+  #byType(rows) {
+    const groups = new Map();
+    for (const row of rows) {
+      if (!groups.has(row.type)) groups.set(row.type, []);
+      groups.get(row.type).push(row);
+    }
+    return groups;
+  }
+
+  #section(source, type, rows) {
+    const section = document.createElement("div");
+    section.className = "cmdk-section";
+    // A peer's rows always say which app they came from; rows from this app do
+    // not, because the person is looking at it.
+    const label = source.kind === "peer" ? `${source.name} · ${this.#typeTitle(type)}` : this.#typeTitle(type);
+    section.append(this.#sectionTitle(label));
+    for (const row of rows) section.append(this.#row(row));
+    return section;
+  }
+
+  #typeTitle(type) {
+    const template = this.querySelector(`template[data-result-type="${CSS.escape(type)}"]`);
+    if (template?.dataset.resultTitle) return template.dataset.resultTitle;
+    return type.charAt(0).toUpperCase() + type.slice(1).replace(/[_-]/g, " ");
+  }
+
+  #sectionTitle(text) {
+    const title = document.createElement("div");
+    title.className = "cmdk-section-title";
+    title.textContent = text;
+    return title;
+  }
+
+  // A host page may ship a <template data-result-type="user"> to control the
+  // icon and shape of a row. Without one the bar builds a plain row, so an app
+  // never has to declare a template for a type a peer invented.
+  #row(row) {
+    const template = this.querySelector(`template[data-result-type="${CSS.escape(row.type)}"]`);
+    // A template may carry only a title, with no row of its own, so the shape
+    // falls back to the plain row.
+    const shape = template?.content.firstElementChild;
+    const item = shape ? shape.cloneNode(true) : this.#plainRow();
+
+    item.dataset.href = row.href;
+    item.dataset.newTab = String(row.source.kind === "peer");
+    const label = item.querySelector("[data-label]") || item;
+    label.textContent = row.label;
+    const hint = item.querySelector("[data-hint]");
+    if (hint) hint.textContent = row.hint;
+    if (row.source.kind === "peer") {
+      item.classList.add("cmdk-item--peer");
+      // Tell everybody, not just the sighted, that this one leaves the app.
+      const away = document.createElement("span");
+      away.className = "cmdk-item-away";
+      away.textContent = `opens ${row.source.name}`;
+      item.append(away);
+    }
+    return item;
+  }
+
+  #plainRow() {
+    const item = document.createElement("button");
+    item.type = "button";
+    item.className = "cmdk-item";
+    item.setAttribute("role", "option");
+    const label = document.createElement("span");
+    label.className = "cmdk-item-label";
+    label.dataset.label = "";
+    const hint = document.createElement("span");
+    hint.className = "cmdk-item-hint";
+    hint.dataset.hint = "";
+    item.append(label, hint);
+    return item;
+  }
+
+  // An app that answered 401 gets one row that opens it, because signing in
+  // there is the thing that makes its rows appear. An app that broke says so
+  // and is not a button: there is nothing useful to click.
+  #notice(source, reason) {
+    const section = document.createElement("div");
+    section.className = "cmdk-section";
+    if (reason === "signed-out") {
+      const item = this.#plainRow();
+      item.classList.add("cmdk-item--peer");
+      item.dataset.href = source.origin;
+      item.dataset.newTab = "true";
+      item.querySelector("[data-label]").textContent = `Sign in to ${source.name} to search it`;
+      item.querySelector("[data-hint]").textContent = new URL(source.origin).host;
+      section.append(item);
+    } else {
+      const note = document.createElement("p");
+      note.className = "cmdk-note";
+      note.textContent = `${source.name} did not answer.`;
+      section.append(note);
+    }
+    return section;
+  }
+
+  #clearResults() {
+    this.#resultsPane.replaceChildren();
+    this.#drawnFor = "";
+    this.#emptyNote.hidden = this.#visibleItems().length > 0;
+  }
+
+  // ── Selection ─────────────────────────────────────────────────────────
+
+  #visibleItems() {
+    return Array.from(this.#list?.querySelectorAll(".cmdk-item") || []).filter(
+      (item) => !item.hidden && !item.closest("[hidden]")
+    );
+  }
+
+  // The input is the combobox, so aria-activedescendant is what tells a screen
+  // reader which row the arrow keys are on.
+  #select(index, items, { scroll = true } = {}) {
+    this.#selected = items.length === 0 ? -1 : Math.max(0, Math.min(index, items.length - 1));
+    this.#input.removeAttribute("aria-activedescendant");
+    items.forEach((item, i) => {
+      const on = i === this.#selected;
+      item.setAttribute("aria-selected", String(on));
+      if (!on) return;
+      if (!item.id) item.id = `command_bar_option_${++this.#optionCount}`;
+      this.#input.setAttribute("aria-activedescendant", item.id);
+      if (scroll) item.scrollIntoView({ block: "nearest" });
+    });
+  }
+
+  #onListClick(event) {
+    const item = event.target.closest(".cmdk-item");
+    if (item) this.#run(item, { newTab: event.metaKey || event.ctrlKey });
+  }
+
+  #onListHover(event) {
+    const item = event.target.closest(".cmdk-item");
+    if (!item) return;
+    const items = this.#visibleItems();
+    const index = items.indexOf(item);
+    if (index >= 0 && index !== this.#selected) this.#select(index, items, { scroll: false });
+  }
+
+  // ── Running a row ─────────────────────────────────────────────────────
+
+  #run(item, { newTab = false } = {}) {
+    const { href, command } = item.dataset;
+    const wantsNewTab = newTab || item.dataset.newTab === "true";
+    this.close();
+
+    if (command) {
+      // An app's own commands (theme, sign out) stay the app's business.
+      this.dispatchEvent(
+        new CustomEvent("command-bar:command", { detail: { command }, bubbles: true })
+      );
+      return;
+    }
+    if (!href) return;
+
+    this.#remember(
+      href,
+      item.querySelector("[data-label]")?.textContent?.trim() ||
+        item.querySelector(".cmdk-item-label")?.textContent?.trim(),
+      item.querySelector("[data-hint]")?.textContent?.trim()
+    );
+
+    if (wantsNewTab) {
+      // noopener so the new tab cannot reach back into this one.
+      window.open(href, "_blank", "noopener");
+      return;
+    }
+    // Turbo, where the app has it, keeps the visit a Turbo visit.
+    const turbo = window.Turbo;
+    if (turbo && new URL(href).origin === window.location.origin) {
+      turbo.visit(href);
+    } else {
+      window.location.assign(href);
+    }
+  }
+
+  // Recent picks live in this browser only. Each one keeps the label it was
+  // picked under, because a path is not a thing a person recognises, and the
+  // row that produced it is long gone by the next visit.
+  //
+  // A remembered row is checked against the registry again on the way out, so
+  // an app dropped from the registry stops opening from here.
+  #loadRecent() {
+    try {
+      const stored = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]");
+      if (!Array.isArray(stored)) return [];
+      return stored
+        .map((entry) => (typeof entry === "string" ? { href: entry, label: entry } : entry))
+        .filter((entry) => entry && typeof entry.href === "string" && typeof entry.label === "string")
+        .slice(0, RECENT_MAX);
+    } catch {
+      return [];
+    }
+  }
+
+  #remember(href, label, hint) {
+    const entry = { href, label: label || href, hint: hint || "" };
+    this.#recent = [entry, ...this.#recent.filter((old) => old.href !== href)].slice(0, RECENT_MAX);
+    try {
+      localStorage.setItem(RECENT_KEY, JSON.stringify(this.#recent));
+    } catch {
+      /* a private window refuses to store; the bar still works */
+    }
+  }
+
+  #rowFor(entry) {
+    let url;
+    try {
+      url = new URL(entry.href, window.location.origin);
+    } catch {
+      return null;
+    }
+    const source = this.#sources.find((candidate) => candidate.origin === url.origin);
+    if (!source) return null;
+
+    const item = this.#plainRow();
+    item.dataset.href = url.href;
+    item.dataset.newTab = String(source.kind === "peer");
+    item.querySelector("[data-label]").textContent = entry.label;
+    item.querySelector("[data-hint]").textContent =
+      source.kind === "peer" ? source.name : entry.hint || "";
+    if (source.kind === "peer") item.classList.add("cmdk-item--peer");
+    return item;
+  }
+}
+
+if (!customElements.get("pw-command-bar")) {
+  customElements.define("pw-command-bar", CommandBar);
+}

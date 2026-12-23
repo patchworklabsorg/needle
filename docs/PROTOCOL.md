@@ -1,0 +1,161 @@
+# The search protocol
+
+What an app must serve to be found by the command bar in another app. This
+extends the shape already in `internal-docs/design/components.md`. It does not
+replace it: an app that serves the current shape is already correct, and only
+needs the CORS headers.
+
+## The endpoint
+
+```
+GET /search.json?q=<query>
+Accept: application/json
+```
+
+Weave and Selvage already serve this at `/admin/search.json`. The path is in the
+registry, so it does not have to be the same everywhere.
+
+Rules:
+
+- **GET only, and no side effects.** CORS is enforced by the browser, not by the
+  server. A server that changes something on a GET is reachable from any site,
+  whatever headers it sends.
+- **Answer `[]` for a query under two characters.**
+- **At most five rows per type.**
+- **Answer as the signed-in person**, through the app's own policies. A person
+  who may not see a record must not get it.
+- **Answer `[]`, not 403, when the person is signed in but has no right to
+  search.** An error would tell the bar something the person may not know.
+- **Answer 401 when nobody is signed in.** The bar turns that into an offer to
+  sign in.
+
+## The reply
+
+A flat array. Each row:
+
+```json
+{
+  "type": "user",
+  "label": "Ada Lovelace",
+  "hint": "ada@patchworklabs.org · PWL5A1B2C3D4",
+  "path": "/admin/users/PWL5A1B2C3D4"
+}
+```
+
+| Field | Required | What it is |
+|---|---|---|
+| `type` | yes | Groups the rows, and picks a `<template data-result-type>` if the host page has one. An unknown type still draws, as a plain row. |
+| `label` | yes | What the person reads. |
+| `hint` | no | The quiet text at the end of the row. |
+| `path` | yes | A path on the answering app, or an absolute URL on the same origin. Anything pointing elsewhere is dropped. |
+
+`url` is accepted as a synonym of `path`. An object with a `results` array is
+accepted in place of a bare array, so an app that wants to add metadata later
+is not blocked.
+
+## CORS
+
+The answering app must allow exactly the origins in the registry:
+
+```
+Access-Control-Allow-Origin: https://krater.patchworklabs.org
+Access-Control-Allow-Credentials: true
+Vary: Origin
+```
+
+Never `*`. A wildcard is refused by the browser together with credentials, and
+it would make a signed-in person's results readable by any site they visit.
+
+Echo the request's `Origin` only after checking it against the registry, by
+exact string. Not by suffix: `patchworklabs.org.attacker.com` ends with the
+right letters. Weave's `config/environments/production.rb` already makes this
+point about its host allowlist.
+
+A preflight is not sent for this request as written (a GET with only `Accept`),
+but answering `OPTIONS` the same way costs nothing and survives a later header.
+
+### Rails
+
+```ruby
+# app/controllers/concerns/command_bar_cors.rb
+module CommandBarCors
+  extend ActiveSupport::Concern
+
+  included do
+    before_action :allow_command_bar_origin
+  end
+
+  private
+
+  def allow_command_bar_origin
+    origin = request.headers["Origin"]
+    response.headers["Vary"] = [response.headers["Vary"], "Origin"].compact.join(", ")
+    return unless CommandBar::REGISTRY.origins.include?(origin)
+
+    response.headers["Access-Control-Allow-Origin"] = origin
+    response.headers["Access-Control-Allow-Credentials"] = "true"
+  end
+end
+```
+
+### FastAPI
+
+`CORSMiddleware` with `allow_origins` set to the registry list and
+`allow_credentials=True`. Do not use `allow_origin_regex` for this, and never
+`["*"]`.
+
+## The registry
+
+`registry/apps.json` holds one list per environment. The app's **server** picks
+the environment and writes the matching list into the page:
+
+```erb
+<script type="application/json" data-command-bar-registry>
+  <%= CommandBar::REGISTRY.for(Rails.env).to_json.html_safe %>
+</script>
+```
+
+The browser never chooses its own peers. The registry is both the list of apps
+to ask and the allowlist of origins a result may point at.
+
+## The element
+
+```html
+<pw-command-bar local-search="/search.json" app-name="Krater">
+  <script type="application/json" data-command-bar-registry>…</script>
+
+  <dialog class="cmdk" data-command-bar-dialog closedby="any" aria-label="Search and commands">
+    <div class="cmdk-input-row">
+      <input type="text" class="cmdk-input" id="command_bar_input"
+             role="combobox" aria-expanded="true" aria-autocomplete="list"
+             aria-controls="command_bar_list" aria-label="Search or jump to"
+             autocomplete="off" spellcheck="false" data-command-bar-input>
+      <span class="kbd">esc</span>
+    </div>
+    <div class="cmdk-list" id="command_bar_list" data-command-bar-list role="listbox" aria-label="Results">
+      <div data-command-bar-static>
+        <div class="cmdk-section" data-command-bar-recent hidden></div>
+        <!-- the app's own pages and actions, one .cmdk-item each -->
+      </div>
+      <div data-command-bar-results></div>
+      <p class="cmdk-empty" data-command-bar-empty hidden>Nothing matches.</p>
+    </div>
+    <div class="cmdk-foot">…</div>
+  </dialog>
+</pw-command-bar>
+```
+
+`local-search` is optional. An app with no search endpoint of its own still gets
+a bar, with its static commands and every peer.
+
+### Commands the app owns
+
+A static row with `data-command="theme"` fires a `command-bar:command` event on
+the element instead of navigating. The app listens and does the work, so theme
+and sign out stay the app's business:
+
+```js
+document.querySelector("pw-command-bar").addEventListener("command-bar:command", (event) => {
+  if (event.detail.command === "theme") document.querySelector("[data-theme-toggle]").click()
+})
+```
