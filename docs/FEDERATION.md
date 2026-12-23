@@ -145,25 +145,30 @@ Patchwork MCP server  ──▶  per-app /search.json   bearer token
 
 One contract, two clients, one source of facts.
 
-### The open question: what does the MCP act as
+### The MCP acts as the person, through Weave
 
-This is the decision that has to be made before any of it is built.
+Decided 2026-12-23.
 
-**As the person, with a per-user token.** Weave already runs Doorkeeper: the
-prefix table lists `app` for `Doorkeeper::Application`, so Weave is already an
-OAuth provider. An MCP server registered as a Doorkeeper application gets a
-per-user token with scopes. Each app accepts a Weave-issued bearer token and
-resolves it to a person, the same person the cookie would have given it. The
-MCP then has exactly the property the bar has: it can never see more than the
-person who connected it.
+Weave already runs Doorkeeper: the prefix table lists `app` for
+`Doorkeeper::Application`, so Weave is already an OAuth provider. The MCP
+server registers as a Doorkeeper application and gets a per-user token with
+scopes. Each app accepts a Weave-issued bearer token and resolves it to a
+person, the same person a cookie would have given it.
 
-**As a fixed read-only service account.** Simpler to stand up. It also means
-every agent conversation can read everything that account can read, which is
-the confused deputy again with a new name.
+The MCP then has exactly the property the bar has: **it can never see more than
+the person who connected it.** No new trust boundary, and no second set of
+access rules to keep correct.
 
-The practical shape is a split: no identity for the facts (registry, prefixes),
-a per-user token for records.
+The alternative, a fixed read-only service account, was rejected for the same
+reason the broker was. One credential that reads everything makes every agent
+conversation a search with somebody else's rights.
 
-What this asks of each adapter: accept **either** a session cookie **or** a
-Weave bearer token, and resolve both to "the current person". Worth building in
-from the first adapter, because retrofitting it means touching five apps twice.
+What this asks of each adapter, from the first one:
+
+> Accept **either** a session cookie **or** a Weave bearer token, and resolve
+> both to "the current person".
+
+Build this in at the start. Retrofitting it means touching five apps twice.
+
+Facts need no identity at all. The registry, the prefixes and the app names can
+be served with a CI token at build time, so that half does not wait for OAuth.
