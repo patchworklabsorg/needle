@@ -123,6 +123,21 @@ the Weave pull request.
 | A peer, or a typo in the registry, sending people to another site | A row may only point at an origin the registry names (`#safeUrl`). `javascript:` and `data:` URLs are dropped. |
 | A search endpoint being used to change something | The endpoint is GET and must stay free of side effects. CORS is enforced in the browser, not on the server, so a server that acts on a GET is reachable cross-site whatever its headers say. |
 | One app's rows leaking who exists in another | Each app filters with its own policies. A person signed in without the right gets `[]`, not an error, so the bar cannot tell the difference between "nothing matches" and "not allowed", and neither can the person. |
+
+### The silence is on purpose
+
+An app that refuses says nothing, while an app that is down says "did not
+answer". That asymmetry is deliberate, and it is the right way round:
+
+- "You may not search Weave" is itself a fact about a person's standing. Saying
+  it would leak the thing the refusal protects, and it would say it on every
+  keystroke.
+- "Weave did not answer" is a fact about a machine. It tells the person their
+  results are incomplete, which they need in order to trust the list.
+
+The cost is real: a person with no rights anywhere cannot tell the bar from a
+broken one. A line in each app's own help page is the place to fix that, not
+the bar.
 | The new tab reaching back into the old one | `window.open(url, "_blank", "noopener")`. |
 
 ## What this replaces

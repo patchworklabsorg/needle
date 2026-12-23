@@ -2,8 +2,9 @@
 //
 // It runs two origins that stand in for two Patchwork apps:
 //
-//   http://localhost:4311   "Krater"  the app the person is looking at
-//   http://localhost:4312   "Weave"   the app that owns the people
+//   http://localhost:4311   "Krater"   the app the person is looking at
+//   http://localhost:4312   "Weave"    the app that owns the people
+//   http://localhost:4313   "Selvage"  a third app, which Weave points rows at
 //
 // Two ports on localhost are different origins on the same site, which is the
 // relationship krater.patchworklabs.org and weave.patchworklabs.org have. So
@@ -25,6 +26,7 @@ const root = join(here, "..");
 
 const KRATER = "http://localhost:4311";
 const WEAVE = "http://localhost:4312";
+const SELVAGE = "http://localhost:4313";
 
 // Who Weave knows. `searches` is the right Weave grants: a person without it
 // may be signed in and still get no people back, which is the second half of
@@ -120,7 +122,7 @@ const weave = createServer(async (request, response) => {
       // Weave does this today with SelvageLink: a row it serves that opens a
       // THIRD app. The bar must keep it, name that app, and open a new tab.
       { type: "selvage", label: `Open ${person.name} in Selvage`, hint: person.pid,
-        path: `${KRATER}/moderation/${person.pid}` }
+        path: `${SELVAGE}/admin/members/${person.pid}` }
     ]);
 
     // A slow app must not hold up the bar: ?slow=1 proves the peer deadline.
@@ -269,7 +271,7 @@ const kraterHome = ({ dead = false, slow = false } = {}) => `<!DOCTYPE html>
 
   <pw-command-bar local-search="/search.json" app-name="Krater">
     <script type="application/json" data-command-bar-registry>
-      { "apps": [ { "key": "weave", "name": "Weave", "origin": "${WEAVE}", "search": "/admin/search.json${slow ? "?slow=1" : ""}" }${dead ? ', { "key": "quilt", "name": "Quilt", "origin": "http://localhost:4399", "search": "/search.json" }' : ""} ] }
+      { "apps": [ { "key": "weave", "name": "Weave", "origin": "${WEAVE}", "search": "/admin/search.json${slow ? "?slow=1" : ""}" }, { "key": "selvage", "name": "Selvage", "origin": "${SELVAGE}" }${dead ? ', { "key": "quilt", "name": "Quilt", "origin": "http://localhost:4399", "search": "/search.json" }' : ""} ] }
     </script>
 
     <dialog class="cmdk" data-command-bar-dialog closedby="any" aria-label="Search and commands">
@@ -306,5 +308,23 @@ const kraterHome = ({ dead = false, slow = false } = {}) => `<!DOCTYPE html>
 </body>
 </html>`;
 
+// Selvage: it serves no search of its own here. It exists so that a row Weave
+// returns, pointing at a third app, can be opened and seen to land.
+const selvage = createServer((request, response) => {
+  const url = new URL(request.url, SELVAGE);
+  send(
+    response,
+    200,
+    "text/html",
+    page("Selvage", `
+      <h1>Selvage</h1>
+      <p class="muted">Slack moderation. A third app.</p>
+      <p class="landed">Weave served this row, Selvage owns it, and Krater opened it in a new tab.</p>
+      <p class="muted">${url.pathname}</p>
+    `)
+  );
+});
+
+selvage.listen(4313, () => console.log(`Selvage ${SELVAGE}`));
 weave.listen(4312, () => console.log(`Weave   ${WEAVE}`));
 krater.listen(4311, () => console.log(`Krater  ${KRATER}  ← open this one`));

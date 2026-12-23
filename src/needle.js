@@ -34,10 +34,14 @@ export class CommandBar extends HTMLElement {
   #controller = null;
   #timer = null;
   #selected = -1;
+  /** Whether the person moved the highlight themselves, rather than it being the default. */
+  #moved = false;
   #optionCount = 0;
   #recent = [];
   #peers = [];
   #sources = [];
+  /** Every app the registry names: where a row may point, and what to call it. */
+  #apps = [];
   #ready = false;
   /** Query whose results are currently drawn, so a late reply cannot overwrite a newer one. */
   #drawnFor = "";
@@ -60,6 +64,7 @@ export class CommandBar extends HTMLElement {
     }
 
     this.#recent = this.#loadRecent();
+    this.#apps = [];
     this.#sources = this.#readSources();
     this.#peers = this.#sources.filter((source) => source.kind === "peer");
 
@@ -119,22 +124,36 @@ export class CommandBar extends HTMLElement {
     }
 
     for (const app of registry.apps || []) {
-      if (!app.origin || !app.search) continue;
-      let url;
+      if (!app.origin) continue;
+      let origin;
       try {
-        url = new URL(app.search, app.origin);
+        origin = new URL(app.origin).origin;
       } catch {
         continue;
       }
-      // Only http(s), and never this app itself: its rows come from `local`.
-      if (!/^https?:$/.test(url.protocol)) continue;
-      if (url.origin === window.location.origin) continue;
+      if (!/^https?:/.test(origin)) continue;
 
+      // Every app in the registry is a place rows may point at, and a name to
+      // call it by. An app with no `search` is one of those and nothing more:
+      // it is never asked. That covers an app that has no search endpoint yet,
+      // and one that cannot host a bar but is still worth opening.
+      this.#apps.push({ key: app.key, name: app.name || app.key, origin });
+
+      if (!app.search) continue;
+      // This app's own rows come from `local`, so it is not also a peer.
+      if (origin === window.location.origin) continue;
+
+      let url;
+      try {
+        url = new URL(app.search, origin);
+      } catch {
+        continue;
+      }
       sources.push({
         kind: "peer",
         key: app.key,
         name: app.name || app.key,
-        origin: url.origin,
+        origin,
         url,
         icon: app.icon
       });
@@ -163,6 +182,7 @@ export class CommandBar extends HTMLElement {
     // showModal gives the inert page, the focus containment, the top layer and
     // Esc for free. Never add role="dialog", aria-modal or a focus trap.
     this.#dialog.showModal();
+    this.#moved = false;
     this.#input.value = "";
     this.#filterStatic();
     this.#clearResults();
@@ -202,6 +222,7 @@ export class CommandBar extends HTMLElement {
   // ── Typing ────────────────────────────────────────────────────────────
 
   #onInput() {
+    this.#moved = false;
     this.#filterStatic();
     clearTimeout(this.#timer);
     this.#controller?.abort();
@@ -211,6 +232,12 @@ export class CommandBar extends HTMLElement {
       this.#clearResults();
       return;
     }
+
+    // A search is about to run, so the box is not empty of answers yet. Without
+    // this the note shows for the length of the debounce on every keystroke,
+    // which is the same lie as showing it while an app is still answering.
+    if (this.#sources.length > 0) this.#emptyNote.hidden = true;
+
     this.#timer = setTimeout(() => this.#search(query), DEBOUNCE_MS);
   }
 
@@ -219,20 +246,24 @@ export class CommandBar extends HTMLElement {
     switch (event.key) {
       case "ArrowDown":
         event.preventDefault();
+        this.#moved = true;
         this.#select(Math.min(this.#selected + 1, items.length - 1), items);
         break;
       case "ArrowUp":
         event.preventDefault();
+        this.#moved = true;
         this.#select(Math.max(this.#selected - 1, 0), items);
         break;
       case "Home":
         if (!event.shiftKey) return;
         event.preventDefault();
+        this.#moved = true;
         this.#select(0, items);
         break;
       case "End":
         if (!event.shiftKey) return;
         event.preventDefault();
+        this.#moved = true;
         this.#select(items.length - 1, items);
         break;
       case "Enter": {
@@ -301,6 +332,9 @@ export class CommandBar extends HTMLElement {
     // so one slow or broken app only costs its own rows.
     const found = new Map();
     const failed = [];
+    let pending = this.#sources.length;
+
+    this.#draw(query, found, failed, pending);
 
     await Promise.all(
       this.#sources.map(async (source) => {
@@ -316,8 +350,9 @@ export class CommandBar extends HTMLElement {
             console.warn(`pw-command-bar: ${source.key} search failed`, error);
           }
         }
+        pending -= 1;
         if (signal.aborted) return;
-        this.#draw(query, found, failed);
+        this.#draw(query, found, failed, pending);
       })
     );
   }
@@ -382,7 +417,7 @@ export class CommandBar extends HTMLElement {
     // Weave's search returns "Open this person in Selvage" rows today, and
     // dropping them would take away a feature people use.
     const origin = new URL(href).origin;
-    const opens = this.#sources.find((candidate) => candidate.origin === origin);
+    const opens = this.#apps.find((candidate) => candidate.origin === origin);
 
     return {
       type: String(row.type || "record"),
@@ -414,20 +449,24 @@ export class CommandBar extends HTMLElement {
     const known =
       url.origin === source.origin ||
       url.origin === window.location.origin ||
-      this.#sources.some((candidate) => candidate.origin === url.origin);
+      this.#apps.some((candidate) => candidate.origin === url.origin);
     return known ? url.href : null;
   }
 
   // ── Drawing ───────────────────────────────────────────────────────────
 
-  #draw(query, found, failed) {
+  #draw(query, found, failed, pending = 0) {
     if (query !== this.#query) return; // a newer query is already in the box
     this.#drawnFor = query;
 
-    // Peers answer one at a time, and each answer redraws. Hold on to the row
-    // the person is on, or a slow app arriving a moment before they press
-    // Enter moves the highlight and opens the wrong thing.
-    const held = this.#visibleItems()[this.#selected]?.dataset.href;
+    // Peers answer one at a time, and each answer redraws. Hold the row the
+    // person moved to, so a slow app landing a moment before they press Enter
+    // does not open something else.
+    //
+    // Only a row they chose themselves. The highlight on an untouched list is
+    // the default, not a choice, and holding that would pin whichever app
+    // happened to answer first: the top row would stop being the top row.
+    const held = this.#moved ? this.#visibleItems()[this.#selected]?.dataset.href : null;
 
     this.#resultsPane.replaceChildren();
 
@@ -441,14 +480,39 @@ export class CommandBar extends HTMLElement {
       }
     }
 
-    for (const { source, reason } of failed) {
-      this.#resultsPane.append(this.#notice(source, reason));
+    // Registry order here too, so a notice does not jump about between
+    // redraws as the apps answer in whatever order they happen to.
+    for (const source of this.#sources) {
+      const trouble = failed.find((entry) => entry.source.key === source.key);
+      if (trouble) this.#resultsPane.append(this.#notice(source, trouble.reason));
     }
 
     const items = this.#visibleItems();
-    this.#emptyNote.hidden = items.length > 0;
+
+    // "Nothing matches" is a claim about every app, so it waits until every
+    // app has answered. Said while an app is still thinking it is simply
+    // false, and the person retypes or gives up before the answer lands.
+    this.#setSearching(pending > 0 && items.length === 0);
+    this.#emptyNote.hidden = items.length > 0 || pending > 0;
+
     const heldIndex = held ? items.findIndex((item) => item.dataset.href === held) : -1;
     this.#select(heldIndex >= 0 ? heldIndex : 0, items, { scroll: heldIndex < 0 });
+  }
+
+  // Said once, politely, and only while there is nothing else on screen.
+  #setSearching(on) {
+    let note = this.#resultsPane.querySelector("[data-command-bar-searching]");
+    if (!on) {
+      note?.remove();
+      return;
+    }
+    if (note) return;
+    note = document.createElement("p");
+    note.className = "cmdk-note cmdk-note--searching";
+    note.dataset.commandBarSearching = "";
+    note.setAttribute("role", "status");
+    note.textContent = "Searching…";
+    this.#resultsPane.append(note);
   }
 
   #byType(rows) {
@@ -533,6 +597,10 @@ export class CommandBar extends HTMLElement {
   #notice(source, reason) {
     const section = document.createElement("div");
     section.className = "cmdk-section";
+    // Its own heading, or it reads as one more row of whichever app happens to
+    // be drawn above it.
+    section.append(this.#sectionTitle(source.name));
+
     if (reason === "signed-out") {
       const item = this.#plainRow();
       item.classList.add("cmdk-item--peer");
@@ -540,6 +608,12 @@ export class CommandBar extends HTMLElement {
       item.dataset.newTab = "true";
       item.querySelector("[data-label]").textContent = `Sign in to ${source.name} to search it`;
       item.querySelector("[data-hint]").textContent = new URL(source.origin).host;
+      // This row certainly leaves the app, so it carries the same mark as any
+      // other row that does.
+      const away = document.createElement("span");
+      away.className = "cmdk-item-away";
+      away.textContent = `opens ${source.name}`;
+      item.append(away);
       section.append(item);
     } else {
       const note = document.createElement("p");
@@ -569,6 +643,12 @@ export class CommandBar extends HTMLElement {
   #select(index, items, { scroll = true } = {}) {
     this.#selected = items.length === 0 ? -1 : Math.max(0, Math.min(index, items.length - 1));
     this.#input.removeAttribute("aria-activedescendant");
+    // Clear every row first, not only the visible ones: a row filtered out
+    // while it was selected would otherwise keep aria-selected="true" and a
+    // screen reader would hear two selected options.
+    for (const stale of this.#list?.querySelectorAll('.cmdk-item[aria-selected="true"]') || []) {
+      stale.setAttribute("aria-selected", "false");
+    }
     items.forEach((item, i) => {
       const on = i === this.#selected;
       item.setAttribute("aria-selected", String(on));
@@ -589,7 +669,9 @@ export class CommandBar extends HTMLElement {
     if (!item) return;
     const items = this.#visibleItems();
     const index = items.indexOf(item);
-    if (index >= 0 && index !== this.#selected) this.#select(index, items, { scroll: false });
+    if (index < 0 || index === this.#selected) return;
+    this.#moved = true;
+    this.#select(index, items, { scroll: false });
   }
 
   // ── Running a row ─────────────────────────────────────────────────────
@@ -677,7 +759,9 @@ export class CommandBar extends HTMLElement {
     } catch {
       return null;
     }
-    const source = this.#sources.find((candidate) => candidate.origin === url.origin);
+    const source =
+      this.#apps.find((candidate) => candidate.origin === url.origin) ||
+      (url.origin === window.location.origin ? { name: "" } : null);
     if (!source) return null;
 
     const away = url.origin !== window.location.origin;

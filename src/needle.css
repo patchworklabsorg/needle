@@ -167,17 +167,33 @@ pw-command-bar {
 }
 
 .cmdk-item-label {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 auto;
+  min-width: 4rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+/* The hint is the machine detail; the label is the person's name. On a narrow
+ * screen the hint must give way first. Without min-width and a shrink factor
+ * the nowrap hint keeps its full width and squeezes the label to nothing, so
+ * the row shows an id and no name. */
 .cmdk-item-hint {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 0.75rem;
   color: var(--color-ink-faint);
   white-space: nowrap;
+}
+
+/* Under about 30rem there is not room for both. The label and the "opens X"
+ * mark matter more than the id, so the hint goes. */
+@media (max-width: 30rem) {
+  .cmdk-item-hint {
+    display: none;
+  }
 }
 
 /* ── A row that leaves this app ─────────────────────────────────────────
@@ -187,18 +203,26 @@ pw-command-bar {
  * a seam line on the leading edge, and the app's name at the end of the row.
  */
 
+/* The seam marks the row as one that leaves. It uses ink, not --color-seam:
+ * seam against paper is nearly invisible in dark mode, and this is one of the
+ * two things telling the person they are about to change app. */
 .cmdk-item--peer {
-  border-left: 2px dashed var(--color-seam);
+  border-left: 2px dashed var(--color-ink-faint);
   padding-left: calc(0.625rem - 2px);
 }
 
+.cmdk-item--peer[aria-selected="true"] {
+  border-left-color: var(--cmdk-accent, var(--color-ink));
+}
+
+/* "opens Weave", not "opens weave": the app's name is a proper noun, and the
+ * section heading above it already says Weave. */
 .cmdk-item-away {
   flex: none;
   font-size: 0.6875rem;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: lowercase;
-  color: var(--color-ink-faint);
+  letter-spacing: 0.02em;
+  color: var(--color-ink-soft);
   border: 1px dashed var(--color-seam);
   border-radius: 999px;
   padding: 0.0625rem 0.5rem;
@@ -210,10 +234,15 @@ pw-command-bar {
   border-color: currentColor;
 }
 
-/* An app that did not answer. Not a button: there is nothing to click. */
+/* An app that did not answer, or one still being asked. Not a button: there
+ * is nothing to click. */
 .cmdk-note {
   padding: 0.5rem 0.625rem;
   font-size: 0.75rem;
+  color: var(--color-ink-faint);
+}
+
+.cmdk-note--searching {
   color: var(--color-ink-faint);
 }
 
@@ -267,8 +296,15 @@ pw-command-bar {
   height: 1rem;
 }
 
+/* The trigger keeps a name at every width. Hiding both the label and the key
+ * hint leaves an empty dashed box, which says nothing to anybody and has no
+ * accessible name at all unless the app remembered an aria-label.
+ * The app should still put aria-label="Search or jump to a page" on it. */
 .cmdk-trigger-label {
-  display: none;
+  display: inline;
+  flex: 1;
+  text-align: left;
+  padding-right: 0.5rem;
 }
 
 .cmdk-trigger .kbd {
