@@ -49,6 +49,9 @@ returns a row that Selvage owns, the way it does today with `SelvageLink`.
 | the signed-out offer | `/sign-out` on 4312 |
 | an app that is down | `http://localhost:4311/?dead=1` |
 | an app that is slow | `http://localhost:4311/?slow=1` |
+| two people at one browser | pick a row at `?person=ada`, then open `?person=bob`: no recent picks, and ada's are gone |
+| a sign out | pick a row, then the "Sign out" row: it lands on `?signedout=1`, a page with no bar, and the picks are gone |
+| a tab that stayed open | open `?person=ada` twice, pick a row, sign out in one tab, then press the key in the other |
 
 ## Status
 

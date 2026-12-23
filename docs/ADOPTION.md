@@ -71,9 +71,12 @@ check.
    paste all stay as they are. The changes are:
    - wrap it in `<pw-command-bar>`
    - rename the Stimulus targets to the `data-command-bar-*` attributes
-   - add the registry `<script type="application/json">`, with `search` left out
-     of **this app's own** entry (see PROTOCOL.md, "The element": with it the bar
-     asks itself as a peer at any origin that is not the registry's)
+   - add the registry `<script type="application/json">`. The server drops
+     `search` from **this app's own** entry as it writes the block, next to where
+     it drops the `$` notes, and leaves `apps.json` alone (see PROTOCOL.md, "The
+     element": with that key the bar asks itself as a peer at any origin that is
+     not the registry's, and deleting it from `apps.json` would take this app out
+     of every other app's bar)
    - set `person` to a value that is stable for the signed-in person, or the bar
      keeps no recent picks and says so once in the console. Weave's `p_id`
      digested is one. Recent picks are in "Keep these" below, so an app that
@@ -154,6 +157,13 @@ For each app, in a browser, signed in:
 - [ ] A peer that is stopped: one line, and the rest of the bar still works.
 - [ ] The selected row follows the app's own accent token.
 - [ ] After a sign out, the next person to sign in sees no recent picks.
+- [ ] Sign out with the top bar's button, with a second tab left open on this
+      app, then press the key in that tab: no recent picks there either. That
+      route is not the bar's row, so it is the app that must call
+      `forgetRecent()`.
+- [ ] The vendored copy is new enough to read `person`. An app that sets the
+      attribute on an older copy keeps one list for the whole browser, the hash
+      check passes, and nothing warns.
 - [ ] The bar never lists the app itself as a peer, at `127.0.0.1` as well.
 - [ ] A screen reader reads the row count, the label, the hint and "opens X".
 - [ ] The console shows no content security policy error.

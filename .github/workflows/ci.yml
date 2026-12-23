@@ -81,10 +81,20 @@ jobs:
           cp "$RUNNER_TEMP/marker" "$out/NEEDLE-VERSION"
           cp registry/apps.json "$out/apps.json"
 
-          # An app must never ship a copy needle has not released.
+          # An app must never ship a copy needle has not released. The marker is written by hand
+          # here: on a push to main the commit *is* on origin/main, so vendor.sh rightly calls the
+          # copy released and writes no "+unreleased", and there would be nothing to refuse.
+          sed 's/^version \(.*\)$/version \1+unreleased/' "$RUNNER_TEMP/marker" > "$out/NEEDLE-VERSION"
+          grep -q '+unreleased' "$out/NEEDLE-VERSION" || {
+            echo "the test could not mark the copy unreleased; check the marker's version line" >&2
+            exit 1
+          }
           if NEEDLE_ALLOW_UNRELEASED=0 bash scripts/check-vendored.sh "$out" 2>/dev/null; then
             echo "check-vendored.sh accepted an unreleased copy" >&2
             exit 1
           fi
+          # And it says yes to the same copy when the app asks for it on purpose.
+          NEEDLE_ALLOW_UNRELEASED=1 bash scripts/check-vendored.sh "$out"
+          cp "$RUNNER_TEMP/marker" "$out/NEEDLE-VERSION"
 
           echo "the vendoring round trip holds"

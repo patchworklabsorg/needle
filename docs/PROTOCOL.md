@@ -285,8 +285,12 @@ FEDERATION.md, which can serve the full table to an authenticated build.
 `local-search` is optional. An app with no search endpoint of its own still gets
 a bar, with its static commands and every peer.
 
-`person` is the signed-in person, as a value that is stable for them in this app
-and means nothing anywhere else: a user id, or a digest of one. The bar keeps the
+`person` names the signed-in person. It must be **unique to one account and never
+change for it**: the account's id, or a digest of that id. A digest is the better
+choice, because the bar only ever compares the value with itself, and it is
+written to `localStorage` on every signed-in page view, so a raw id leaves a
+plain record of who last signed in on that device. Never a display name or an
+email: two people share a name, and both change. The bar keeps the
 recent picks of that person only, so the next person to sign in at this browser
 reads none of the labels and hints the last one collected (a project's status, a
 member's email and public id).
@@ -311,12 +315,27 @@ The bar does the sign out part itself for a row with `data-command="signout"`,
 before it fires the event. An app that signs a person out by any other route,
 such as a button in its top bar, calls `forgetRecent()` on the element there.
 
-Leave the attribute out and the bar stores nothing at all, in either direction,
-and says so once in the console. Set it on the signed-in page only: there is no
-signed-out person to keep picks for, and a signed-out page with a bar on it would
-take the key back for the person who just left.
+Leave the attribute out and the bar keeps no picks, in either direction, and says
+so once in the console. It still writes the empty copy that belongs to nobody, so
+a page of an app that names nobody clears what another page of it stored.
 
-An app leaves `search` out of **its own** entry in the page's registry block. The
+Set it on the signed-in page only: there is no signed-out person to keep picks
+for, and a signed-out page with a bar on it would take the key back for the
+person who just left.
+
+What the bar cannot see is a session that ends on the server: an expiry, or a
+sign-out from another device. The page is still open, its own session is gone,
+and nothing in the browser says so, so the picks in that page stay until another
+person signs in and their page takes the key. An app that can tell (a 401 from
+its own endpoint, a backchannel logout) calls `forgetRecent()` then.
+
+An app leaves `search` out of **its own** entry when it writes the page's registry
+block: the server drops that one key from the entry whose `key` is the app's own,
+the same place it drops the `$` notes. **`apps.json` itself is not edited.** The
+`search` of every app, this one included, is what the other apps' bars read to
+reach it, and `check-registry.mjs` does not require the key, so deleting it there
+would pass every check in needle and in each app, and quietly take this app out
+of all the other bars. The
 bar asks its own app through `local-search`, and decides a peer by comparing the
 entry's origin with `window.location.origin`. Those two strings differ whenever
 the app is served somewhere other than its registry origin: `127.0.0.1` in place
