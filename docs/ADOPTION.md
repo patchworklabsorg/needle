@@ -27,9 +27,29 @@ the case that proves the module works outside Rails.
 Each app is its own change in its own repo, in its own `wut` worktree, behind
 its own review. Weave runs on alastor, so its merge needs Jasper's yes.
 
+## Vendoring
+
+The five apps have three asset pipelines between them, so there is no package
+manager they all share. Each app copies the files in and pins the version:
+
+```bash
+scripts/vendor.sh ../weave/vendor/needle
+```
+
+That writes `needle.js`, `needle.css`, `apps.json` and `NEEDLE-VERSION`, which
+records the version and a hash of each file. Copy `scripts/check-vendored.sh`
+into the app and run it in the app's CI, so a hand edit to the copy fails the
+build instead of drifting quietly.
+
+`apps.json` is vendored with the code and is read from that directory, not
+copied into the app's own config. It is the CORS allowlist and the link
+allowlist, so an edit on one side changes who may read a person's search
+results in that app. Keeping it next to the code puts it under the same hash
+check.
+
 ## Rails
 
-1. Put `needle.js` and `needle.css` in the app's asset pipeline. Weave and
+1. Vendor the files as above and point the asset pipeline at them. Weave and
    Stash build JavaScript with bun; Selvage and Quilt use importmap.
 
 2. Delete `app/javascript/controllers/command_bar_controller.js` and the
@@ -73,8 +93,9 @@ They are in Weave today and must survive:
 
 ## Krater (FastAPI and Jinja)
 
-1. Copy `needle.js` and `needle.css` into `krater/web/static/`, next to
-   `theme.js` and `local-time.js`.
+1. `scripts/vendor.sh ../krater/krater/web/static/vendor/needle`, next to
+   `theme.js` and `local-time.js`. `needle.js` is an ES module, so load it with
+   `<script type="module" src=...>`, not a plain `<script src>`.
 
 2. Add a `/search.json` route that returns projects, proposals and machines the
    current user may see, through Krater's own `deps` authorization. Five rows
@@ -103,3 +124,15 @@ For each app, in a browser, signed in:
 - [ ] A peer that is stopped: one line, and the rest of the bar still works.
 - [ ] The selected row follows the app's lead patch, not Weave's grape.
 - [ ] A screen reader reads the row count, the label, the hint and "opens X".
+- [ ] The console shows no content security policy error.
+- [ ] On staging, the bar asks the staging peers and nothing in production.
+
+And in the app's own tests:
+
+- [ ] The search endpoint refuses everyone the old route guard refused, one
+      example per condition. Moving a route out of a guard is the easy mistake:
+      a router-level guard runs before any controller, so a controller fix for
+      it never executes.
+- [ ] Staging picks the staging registry block. An app that runs staging with
+      `RAILS_ENV=production` must not read the environment from `Rails.env`.
+- [ ] `check-vendored.sh` passes.

@@ -7,10 +7,16 @@
 # dependency-free ES module with no build step, which means a copied file is a
 # working file. So the apps vendor it and pin the version.
 #
-#   scripts/vendor.sh ../weave/app/assets/needle
+#   scripts/vendor.sh ../weave/vendor/needle
 #
-# It writes needle.js, needle.css and NEEDLE-VERSION. The app's CI runs
-# check-vendored.sh against NEEDLE-VERSION to catch a hand edit.
+# It writes needle.js, needle.css, apps.json and NEEDLE-VERSION. The app's CI
+# runs check-vendored.sh against NEEDLE-VERSION to catch a hand edit.
+#
+# apps.json is vendored with the code, not copied into the app's own config,
+# because it is not the app's to change: it is the CORS allowlist and the link
+# allowlist, so a quiet edit on one side widens who may read a person's search
+# results there. Keeping it in this directory puts it under the same hash
+# check as the code.
 
 set -euo pipefail
 
@@ -30,15 +36,15 @@ if ! git diff --quiet || ! git diff --cached --quiet; then
 fi
 
 mkdir -p "$target"
-cp src/needle.js src/needle.css "$target/"
+cp src/needle.js src/needle.css registry/apps.json "$target/"
 
 {
-  echo "# Written by needle's scripts/vendor.sh. Do not edit needle.js or"
-  echo "# needle.css here: change them in patchworklabsorg/needle and vendor again."
+  echo "# Written by needle's scripts/vendor.sh. Do not edit these files here:"
+  echo "# change them in patchworklabsorg/needle and vendor again."
   echo "version $version"
-  for file in needle.js needle.css; do
-    printf '%s  %s\n' "$(shasum -a 256 "src/$file" | cut -d' ' -f1)" "$file"
-  done
+  printf '%s  %s\n' "$(shasum -a 256 src/needle.js | cut -d' ' -f1)" needle.js
+  printf '%s  %s\n' "$(shasum -a 256 src/needle.css | cut -d' ' -f1)" needle.css
+  printf '%s  %s\n' "$(shasum -a 256 registry/apps.json | cut -d' ' -f1)" apps.json
 } > "$target/NEEDLE-VERSION"
 
 echo "vendored needle $version into $target"
