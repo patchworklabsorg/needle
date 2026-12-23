@@ -121,7 +121,15 @@ pw-command-bar {
   color: var(--color-ink-faint);
 }
 
+/* A row is a <button>, so it carries the browser's own border, background and
+ * font unless they are cleared. Weave and the other Rails apps get that from
+ * Tailwind's preflight; Krater has no preflight, so the bar clears it itself
+ * and looks the same in both. */
 .cmdk-item {
+  appearance: none;
+  border: 0;
+  background: none;
+  font: inherit;
   display: flex;
   align-items: center;
   gap: 0.75rem;
@@ -133,6 +141,14 @@ pw-command-bar {
   color: var(--color-ink);
   cursor: pointer;
   scroll-margin: 0.5rem;
+}
+
+/* The row is chosen with the arrow keys, not the Tab key, so the browser's own
+ * focus ring would be a second, competing highlight. The selected state is the
+ * one marker, and it is also what aria-activedescendant points at. */
+.cmdk-item:focus-visible {
+  outline: 2px solid var(--cmdk-accent, var(--color-ink));
+  outline-offset: -2px;
 }
 
 .cmdk-item > svg {

@@ -24,10 +24,39 @@ Rules:
 - **At most five rows per type.**
 - **Answer as the signed-in person**, through the app's own policies. A person
   who may not see a record must not get it.
-- **Answer `[]`, not 403, when the person is signed in but has no right to
-  search.** An error would tell the bar something the person may not know.
+- **Answer `[]` when the person is signed in but has no right to search.** 403
+  also works and reads the same way in the bar. An error message would tell the
+  bar something the person may not be allowed to know.
 - **Answer 401 when nobody is signed in.** The bar turns that into an offer to
   sign in.
+- **Never redirect.** This is the rule most likely to be broken, because the
+  usual Rails way to refuse is `redirect_to login_path`. Cross-origin, a
+  redirect is opaque: the bar cannot read where it went or why, so it cannot
+  tell "sign in here" from "you may not". It reports that the app did not
+  answer. See the Weave note below.
+
+### Status codes, and what the person sees
+
+| The app answers | The bar shows |
+|---|---|
+| `200` with rows | the rows, under that app's name |
+| `200 []` | nothing from that app, the same as no matches |
+| `401` | one row: "Sign in to \<app\> to search it" |
+| `403` | nothing from that app |
+| a redirect | "\<app\> did not answer." |
+| `500`, a timeout, or down | "\<app\> did not answer." |
+
+### Weave needs a controller change, not only headers
+
+`Admin::BaseController#require_admin` redirects a non-admin to `login_path`,
+and `user_not_authorized` redirects a refused admin to `admin_root_path`. Both
+are 302s. Left as they are, every ordinary member would be told to sign in to
+an app they are already signed in to.
+
+So `Admin::SearchController` must answer JSON for a JSON request: 401 with no
+session, and `[]` or 403 for a signed-in person without the right. The CORS
+filter must also run before the authentication filters, or the 401 itself
+arrives without the headers and reads as "did not answer".
 
 ## The reply
 
@@ -47,7 +76,12 @@ A flat array. Each row:
 | `type` | yes | Groups the rows, and picks a `<template data-result-type>` if the host page has one. An unknown type still draws, as a plain row. |
 | `label` | yes | What the person reads. |
 | `hint` | no | The quiet text at the end of the row. |
-| `path` | yes | A path on the answering app, or an absolute URL on the same origin. Anything pointing elsewhere is dropped. |
+| `path` | yes | A path on the answering app, or an absolute URL at any origin the registry names. Anything else is dropped. |
+
+An app may point a row at another app. Weave does this today: a search that
+finds a person also offers "Open this person in Selvage" for a moderator. The
+bar names the app the row opens, not the app that answered it, and opens any
+row that leaves the current app in a new tab.
 
 `url` is accepted as a synonym of `path`. An object with a `results` array is
 accepted in place of a bare array, so an app that wants to add metadata later

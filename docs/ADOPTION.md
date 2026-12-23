@@ -18,8 +18,8 @@ the case that proves the module works outside Rails.
 
 | App | Endpoint today | Bar today | What it needs |
 |---|---|---|---|
-| Weave | `/admin/search.json` | a Stimulus copy | CORS headers; swap the copy for the module |
-| Selvage | `/admin/search.json` | a Stimulus copy | CORS headers; swap the copy for the module |
+| Weave | `/admin/search.json` | a Stimulus copy | answer JSON, not redirects (see below); CORS headers; swap the copy for the module |
+| Selvage | `/admin/search.json` | a Stimulus copy | check how it refuses, as for Weave; CORS headers; swap the copy for the module |
 | Stash | none | a Stimulus copy | an endpoint; swap the copy for the module |
 | Krater | none | none | an endpoint and a bar, both new |
 | Quilt | none | none | an endpoint; a bar needs a CSP change first |
@@ -43,18 +43,30 @@ its own review. Weave runs on alastor, so its merge needs Jasper's yes.
    - add the registry `<script type="application/json">`
    - move `theme` and `signout` onto the `command-bar:command` event
 
-4. Add the CORS concern to the search controller.
+4. Add the CORS concern to the search controller, and make sure it runs
+   **before** the authentication filters. A 401 that arrives without the CORS
+   headers cannot be read by the bar and reads as "did not answer".
 
-5. Set `--cmdk-accent` and `--cmdk-accent-soft` to the app's lead patch in its
+5. Make the endpoint answer JSON status codes. In Weave,
+   `Admin::BaseController` refuses by redirecting (`require_admin` to
+   `login_path`, `user_not_authorized` to `admin_root_path`). For a JSON
+   request the search endpoint must answer 401 with no session and `[]` or 403
+   for a signed-in person without the right. Without this, every ordinary
+   member sees "Sign in to Weave" while already signed in to Weave.
+
+6. Set `--cmdk-accent` and `--cmdk-accent-soft` to the app's lead patch in its
    `@theme` block.
 
-6. Add the peers to `connect-src` in the content security policy.
+7. Add the peers to `connect-src` in the content security policy.
 
 ### Keep these
 
 They are in Weave today and must survive:
 
 - Pasting a public id opens the record it names (`AdminPublicIdLookup`).
+- The "Open in Selvage" rows (`SelvageLink`). They keep working and now open
+  in a new tab, because the bar decides that from the row's origin. Once every
+  app is in the registry, `SelvageLink` can go.
 - Recent picks, the theme row and the sign out row.
 - `data-command-bar-trigger` on the top bar button.
 - The `j`/`k`/`Enter` list keys and `keyboard_hint`, which are separate.

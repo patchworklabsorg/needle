@@ -340,13 +340,29 @@ export class CommandBar extends HTMLElement {
       signal: timeout ? AbortSignal.any([signal, timeout]) : signal
     });
 
-    // An app the person is not signed into answers 401, or redirects to its own
-    // sign-in page (which a manual redirect shows as an opaque response).
-    if (response.status === 401 || response.status === 403 || response.type === "opaqueredirect") {
+    // 401 means nobody is signed in there, and signing in is the thing that
+    // would help, so the bar offers it.
+    if (response.status === 401) {
       const error = new Error(`${source.key}: signed out`);
       error.name = "SignedOutError";
       throw error;
     }
+
+    // 403 means the person IS signed in there and may not search. That is not
+    // a fault and not something to offer a fix for, so it reads as no rows.
+    // The bar must not tell them apart from "nothing matched", because the
+    // difference is itself something they may not be allowed to know.
+    if (response.status === 403) return [];
+
+    // A redirect means the app answered its JSON endpoint with a sign-in page
+    // or a flash. Cross-origin that is opaque, so the reason cannot be read.
+    // The protocol forbids it (docs/PROTOCOL.md); guessing "sign in" here is
+    // how an ordinary member gets told to sign in to an app they are already
+    // in. Say the one true thing instead: it did not answer.
+    if (response.type === "opaqueredirect" || response.redirected) {
+      throw new Error(`${source.key}: answered with a redirect, not JSON`);
+    }
+
     if (!response.ok) throw new Error(`${source.key}: HTTP ${response.status}`);
 
     const payload = await response.json();
@@ -361,18 +377,30 @@ export class CommandBar extends HTMLElement {
     if (!row || typeof row.label !== "string") return null;
     const href = this.#safeUrl(row.url || row.path, source);
     if (!href) return null;
+
+    // Which app the row opens, which is not always the app that answered.
+    // Weave's search returns "Open this person in Selvage" rows today, and
+    // dropping them would take away a feature people use.
+    const origin = new URL(href).origin;
+    const opens = this.#sources.find((candidate) => candidate.origin === origin);
+
     return {
       type: String(row.type || "record"),
       label: row.label,
       hint: typeof row.hint === "string" ? row.hint : "",
       href,
-      source
+      source,
+      // A new tab is about leaving this page, so it follows the origin of the
+      // row, not which app answered.
+      away: origin !== window.location.origin,
+      opensName: opens?.name || new URL(href).host
     };
   }
 
-  // A row may only point at the origin that served it. This is what stops a
-  // peer (or a typo in a registry) from turning the bar into an open redirect,
-  // and it drops javascript: and data: URLs.
+  // A row may only point at an origin the registry names, or at the origin
+  // that served it. The registry is the allowlist, so a peer that is wrong or
+  // compromised cannot use the bar to send anybody to an unrelated site, and
+  // javascript: and data: URLs are dropped.
   #safeUrl(value, source) {
     if (typeof value !== "string" || value === "") return null;
     let url;
@@ -382,8 +410,12 @@ export class CommandBar extends HTMLElement {
       return null;
     }
     if (!/^https?:$/.test(url.protocol)) return null;
-    if (url.origin !== source.origin) return null;
-    return url.href;
+
+    const known =
+      url.origin === source.origin ||
+      url.origin === window.location.origin ||
+      this.#sources.some((candidate) => candidate.origin === url.origin);
+    return known ? url.href : null;
   }
 
   // ── Drawing ───────────────────────────────────────────────────────────
@@ -391,6 +423,12 @@ export class CommandBar extends HTMLElement {
   #draw(query, found, failed) {
     if (query !== this.#query) return; // a newer query is already in the box
     this.#drawnFor = query;
+
+    // Peers answer one at a time, and each answer redraws. Hold on to the row
+    // the person is on, or a slow app arriving a moment before they press
+    // Enter moves the highlight and opens the wrong thing.
+    const held = this.#visibleItems()[this.#selected]?.dataset.href;
+
     this.#resultsPane.replaceChildren();
 
     // This app first, then peers in registry order, so the rows do not jump
@@ -407,8 +445,10 @@ export class CommandBar extends HTMLElement {
       this.#resultsPane.append(this.#notice(source, reason));
     }
 
-    this.#emptyNote.hidden = this.#visibleItems().length > 0;
-    this.#select(0, this.#visibleItems());
+    const items = this.#visibleItems();
+    this.#emptyNote.hidden = items.length > 0;
+    const heldIndex = held ? items.findIndex((item) => item.dataset.href === held) : -1;
+    this.#select(heldIndex >= 0 ? heldIndex : 0, items, { scroll: heldIndex < 0 });
   }
 
   #byType(rows) {
@@ -455,17 +495,18 @@ export class CommandBar extends HTMLElement {
     const item = shape ? shape.cloneNode(true) : this.#plainRow();
 
     item.dataset.href = row.href;
-    item.dataset.newTab = String(row.source.kind === "peer");
+    item.dataset.newTab = String(row.away);
     const label = item.querySelector("[data-label]") || item;
     label.textContent = row.label;
     const hint = item.querySelector("[data-hint]");
     if (hint) hint.textContent = row.hint;
-    if (row.source.kind === "peer") {
+    if (row.away) {
       item.classList.add("cmdk-item--peer");
-      // Tell everybody, not just the sighted, that this one leaves the app.
+      // Tell everybody, not just the sighted, that this one leaves the app,
+      // and which app it opens.
       const away = document.createElement("span");
       away.className = "cmdk-item-away";
-      away.textContent = `opens ${row.source.name}`;
+      away.textContent = `opens ${row.opensName}`;
       item.append(away);
     }
     return item;
@@ -555,7 +596,6 @@ export class CommandBar extends HTMLElement {
 
   #run(item, { newTab = false } = {}) {
     const { href, command } = item.dataset;
-    const wantsNewTab = newTab || item.dataset.newTab === "true";
     this.close();
 
     if (command) {
@@ -574,17 +614,30 @@ export class CommandBar extends HTMLElement {
       item.querySelector("[data-hint]")?.textContent?.trim()
     );
 
-    if (wantsNewTab) {
-      // noopener so the new tab cannot reach back into this one.
-      window.open(href, "_blank", "noopener");
+    // A static row in the page carries a plain path ("/profile"), so it must
+    // be resolved against this page before its origin can be compared. Without
+    // the base, new URL() throws and every static row stops working.
+    let target;
+    try {
+      target = new URL(href, window.location.href);
+    } catch {
       return;
     }
-    // Turbo, where the app has it, keeps the visit a Turbo visit.
-    const turbo = window.Turbo;
-    if (turbo && new URL(href).origin === window.location.origin) {
-      turbo.visit(href);
+
+    // Anything that leaves this app opens beside it, so the person does not
+    // lose the page they were on. ⌘↵ asks for a new tab even inside the app.
+    if (newTab || target.origin !== window.location.origin) {
+      // noopener so the new tab cannot reach back into this one.
+      window.open(target.href, "_blank", "noopener");
+      return;
+    }
+
+    // Turbo, where the app has it, keeps the visit a Turbo visit. Turbo cannot
+    // follow a cross-origin URL, so that one goes through the browser.
+    if (window.Turbo && target.origin === window.location.origin) {
+      window.Turbo.visit(target.href);
     } else {
-      window.location.assign(href);
+      window.location.assign(target.href);
     }
   }
 
@@ -627,13 +680,13 @@ export class CommandBar extends HTMLElement {
     const source = this.#sources.find((candidate) => candidate.origin === url.origin);
     if (!source) return null;
 
+    const away = url.origin !== window.location.origin;
     const item = this.#plainRow();
     item.dataset.href = url.href;
-    item.dataset.newTab = String(source.kind === "peer");
+    item.dataset.newTab = String(away);
     item.querySelector("[data-label]").textContent = entry.label;
-    item.querySelector("[data-hint]").textContent =
-      source.kind === "peer" ? source.name : entry.hint || "";
-    if (source.kind === "peer") item.classList.add("cmdk-item--peer");
+    item.querySelector("[data-hint]").textContent = away ? source.name : entry.hint || "";
+    if (away) item.classList.add("cmdk-item--peer");
     return item;
   }
 }

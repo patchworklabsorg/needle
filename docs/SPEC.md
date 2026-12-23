@@ -44,9 +44,10 @@ So each app answers for itself, as the person, and the bar only asks and draws.
 
 ## How the browser reaches the other apps
 
-Every Patchwork app lives on `*.patchworklabs.org`. Two of them, for example
-`krater.patchworklabs.org` and `weave.patchworklabs.org`, are **different
-origins on the same site**.
+Every Patchwork app lives on `*.patchworklabs.org`. The vhosts in `infra`
+confirm it: `weave`, `krater`, `quilt`, `stash` and `selvage`, each with a
+`-staging` twin. Two of them, for example `krater.patchworklabs.org` and
+`weave.patchworklabs.org`, are **different origins on the same site**.
 
 That distinction is the whole transport:
 
@@ -57,8 +58,10 @@ That distinction is the whole transport:
 
 So the bar calls the peer's own search endpoint with `credentials: "include"`,
 and the peer answers as whoever is signed in there. Nothing is told to the peer
-about who the person is here. No token is minted, exchanged or stored, and no
-app gains any new power over another.
+about who the person is here, and no token is minted, exchanged or stored.
+
+This is not free. Read [what it widens](#what-this-widens) before adopting it in
+Weave.
 
 ```
   Krater tab                          Weave
@@ -74,10 +77,15 @@ app gains any new power over another.
 
 ### What happens when the person is not signed in to a peer
 
-The peer answers 401, or redirects to its own sign-in. The bar draws one row,
-"Sign in to Weave to search it", which opens that app. Signing in there is the
-thing that makes its rows appear, so the bar says so instead of showing nothing
-and looking broken.
+The peer answers 401. The bar draws one row, "Sign in to Weave to search it",
+which opens that app. Signing in there is the thing that makes its rows appear,
+so the bar says so instead of showing nothing and looking broken.
+
+A peer that *redirects* instead of answering 401 is a different case, and it is
+the one Weave falls into today. Cross-origin a redirect is opaque, so the bar
+cannot read why it happened and must not guess: it reports that the app did not
+answer. Weave's search endpoint has to answer JSON status codes before it joins
+the registry. See [PROTOCOL.md](PROTOCOL.md#weave-needs-a-controller-change-not-only-headers).
 
 ### What happens when a peer is slow or down
 
@@ -85,12 +93,34 @@ Each peer has its own 2.5 second deadline and its own error handling. Results
 are drawn as each app answers, so a dead app costs only its own rows and one
 line of text. This is verified in the harness with `?dead=1`.
 
+## What this widens
+
+Allowing an origin in the CORS list lets **any script running on that origin**
+read Weave's admin search as the admin who is visiting. Not only the command
+bar: anything on the page.
+
+So the allowlist is a statement that each listed app is trusted with the
+results of every other app's search, for whoever is signed in to both. Today
+that is five apps the same people build, which is why this is acceptable. Two
+things follow:
+
+- An app that renders content other people wrote must not be on the list until
+  that content is known not to run script on the app's own origin. **Stash is
+  an archive of web pages.** Check which origin serves an archived page before
+  Stash goes in the list. An archive served from the app's own origin is a
+  reason to refuse.
+- Adding a sixth app to the list is a security decision, not a configuration
+  change.
+
+This is the real cost of the design, and it is the one thing to argue about in
+the Weave pull request.
+
 ## Trust and what can go wrong
 
 | Risk | What stops it |
 |---|---|
 | Any site on the internet reading a person's search results | The peer's CORS allowlist is the registry, by exact origin. `Access-Control-Allow-Credentials` forbids a wildcard, so this cannot be relaxed by accident. |
-| A peer, or a typo in the registry, sending people to another site | A row may only point at the origin that served it (`#safeUrl`). `javascript:` and `data:` URLs are dropped. |
+| A peer, or a typo in the registry, sending people to another site | A row may only point at an origin the registry names (`#safeUrl`). `javascript:` and `data:` URLs are dropped. |
 | A search endpoint being used to change something | The endpoint is GET and must stay free of side effects. CORS is enforced in the browser, not on the server, so a server that acts on a GET is reachable cross-site whatever its headers say. |
 | One app's rows leaking who exists in another | Each app filters with its own policies. A person signed in without the right gets `[]`, not an error, so the bar cannot tell the difference between "nothing matches" and "not allowed", and neither can the person. |
 | The new tab reaching back into the old one | `window.open(url, "_blank", "noopener")`. |
@@ -143,7 +173,12 @@ These are real and are not solved by this project.
 3. **Weave's existing cross-app link opens in the same tab.** The Selvage row
    runs through `Turbo.visit`, which for a cross-origin URL does a full page
    load in the current tab. Adopting this component fixes that row as a side
-   effect.
+   effect: the bar decides a new tab from the row's origin, so a Weave row
+   pointing at Selvage opens beside the page, not over it.
+
+4. **Weave's admin controllers refuse by redirecting.** `require_admin` and
+   `user_not_authorized` both `redirect_to`. The search endpoint must answer
+   401 and `[]` instead. This is the largest single piece of adoption work.
 
 ## What is proven, and what is not
 
@@ -156,6 +191,11 @@ Proven in a browser, against two real origins (`harness/serve.mjs`):
   it.
 - A person not signed in to the peer gets one row that offers to sign them in.
 - A peer that is down costs one line and nothing else.
+
+Proven against a mock peer that I wrote, not against real Weave. The mock
+answers the protocol correctly by construction, which is exactly what real
+Weave does not do yet (it redirects). Treat the transport as proven and the
+Weave behaviour as not.
 
 Not done:
 
