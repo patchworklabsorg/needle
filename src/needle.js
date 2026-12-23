@@ -38,6 +38,10 @@ export class CommandBar extends HTMLElement {
   #moved = false;
   #optionCount = 0;
   #recent = [];
+  // Whether this page has seen the recent-pick key hold its own person's copy.
+  // A key that was there and is gone is the site's data cleared, which is not
+  // the same as a browser that stores nothing.
+  #claimed = false;
   #peers = [];
   #sources = [];
   /** Every app the registry names: where a row may point, and what to call it. */
@@ -89,6 +93,12 @@ export class CommandBar extends HTMLElement {
 
     window.addEventListener("keydown", this.#onKeydown);
     window.addEventListener("click", this.#onTriggerClick);
+    // Another tab wrote the key: a sign in, a sign out, or the site's data
+    // cleared. Whichever it was, this page may no longer be holding these rows.
+    window.addEventListener("storage", this.#onStorage);
+    // A page out of the back/forward cache runs no connectedCallback, so this
+    // is where it asks again who the picks belong to.
+    window.addEventListener("pageshow", this.#onPageShow);
 
     this.#input.addEventListener("input", () => this.#onInput());
     this.#input.addEventListener("keydown", (event) => this.#onInputKeydown(event));
@@ -101,6 +111,8 @@ export class CommandBar extends HTMLElement {
   disconnectedCallback() {
     window.removeEventListener("keydown", this.#onKeydown);
     window.removeEventListener("click", this.#onTriggerClick);
+    window.removeEventListener("storage", this.#onStorage);
+    window.removeEventListener("pageshow", this.#onPageShow);
     this.#controller?.abort();
     clearTimeout(this.#timer);
     this.#ready = false;
@@ -236,6 +248,17 @@ export class CommandBar extends HTMLElement {
     if (event.key?.toLowerCase() !== "k") return;
     event.preventDefault();
     this.#dialog.open ? this.close() : this.open();
+  };
+
+  #onStorage = (event) => {
+    if (event.key !== null && event.key !== RECENT_KEY) return;
+    this.#dropRecentIfNotOurs();
+    if (this.#recent.length === 0) this.#drawRecent();
+  };
+
+  #onPageShow = (event) => {
+    if (!event.persisted) return;
+    this.#recent = this.#loadRecent();
   };
 
   #onTriggerClick = (event) => {
@@ -380,6 +403,15 @@ export class CommandBar extends HTMLElement {
   #drawRecent() {
     const pane = this.#staticPane?.querySelector("[data-command-bar-recent]");
     if (!pane) return;
+    // The last guard before a label reaches the screen. open() is not enough:
+    // the bar stays open while a person types, and every keystroke that empties
+    // the box draws these rows again, which is a redraw open() never sees.
+    this.#dropRecentIfNotOurs();
+    if (this.#recent.length === 0) {
+      pane.hidden = true;
+      pane.replaceChildren();
+      return;
+    }
     pane.replaceChildren();
     const rows = this.#recent.map((entry) => this.#rowFor(entry)).filter(Boolean);
     if (rows.length === 0) {
@@ -952,6 +984,7 @@ export class CommandBar extends HTMLElement {
   #claimRecent(person) {
     try {
       localStorage.setItem(RECENT_KEY, JSON.stringify({ who: person, items: [] }));
+      this.#claimed = true;
     } catch {
       /* a private window refuses to store; then nothing is stored at all */
     }
@@ -964,7 +997,13 @@ export class CommandBar extends HTMLElement {
   #checkRecentOwner() {
     const person = this.#personKey();
     const owner = this.#storedOwner();
-    if (person && owner === person) return true;
+    if (person && owner === person) {
+      // The key is already this person's, so this page has seen it exist. If it
+      // disappears later, that is the site's data cleared and not a browser
+      // which stores nothing.
+      this.#claimed = true;
+      return true;
+    }
     this.#recent = [];
     // This page names nobody, so it keeps nothing, and leaves the browser an
     // empty copy that belongs to nobody.
@@ -985,6 +1024,14 @@ export class CommandBar extends HTMLElement {
   #dropRecentIfNotOurs() {
     const person = this.#personKey();
     const owner = this.#storedOwner();
+    // The key was written for this person and is gone now: the site's data was
+    // cleared, or another tab removed it. That is not a browser which stores
+    // nothing, so the list goes too.
+    if (owner === null && this.#claimed) {
+      this.#claimed = false;
+      this.#recent = [];
+      return;
+    }
     if (!person || (owner !== null && owner !== person)) this.#recent = [];
   }
 
@@ -1023,6 +1070,7 @@ export class CommandBar extends HTMLElement {
     this.#recent = [entry, ...this.#recent.filter((old) => old.href !== href)].slice(0, RECENT_MAX);
     try {
       localStorage.setItem(RECENT_KEY, JSON.stringify({ who: person, items: this.#recent }));
+      this.#claimed = true;
     } catch {
       /* a private window refuses to store; the bar still works */
     }

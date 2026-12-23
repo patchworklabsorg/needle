@@ -233,8 +233,8 @@ const krater = createServer(async (request, response) => {
     // listens on every interface, and a link is all it takes to reach it.
     person: (url.searchParams.get("person") || "ada").match(/^[A-Za-z0-9_-]{1,64}$/)?.[0] || "ada",
     // ?signedout=1 is the page after a sign out: no bar at all, which is what
-    // the real apps do. Their signed-out pages render no bar either, so nothing
-    // there can take the key back for the person who just left.
+    // the real apps do. A bar there, still carrying the person's own value,
+    // would take the recent-pick key straight back for the person who just left.
     signedOut: url.searchParams.has("signedout")
   }));
 });

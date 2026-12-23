@@ -164,6 +164,10 @@ For each app, in a browser, signed in:
 - [ ] The vendored copy is new enough to read `person`. An app that sets the
       attribute on an older copy keeps one list for the whole browser, the hash
       check passes, and nothing warns.
+- [ ] A signed-in page is not cached: `Cache-Control: no-store`, and
+      `<meta name="turbo-cache-control" content="no-cache">` in a Turbo app. A
+      page rendered for one person that loads again takes the recent-pick key
+      back for them (PROTOCOL.md, "The element").
 - [ ] The bar never lists the app itself as a peer, at `127.0.0.1` as well.
 - [ ] A screen reader reads the row count, the label, the hint and "opens X".
 - [ ] The console shows no content security policy error.
