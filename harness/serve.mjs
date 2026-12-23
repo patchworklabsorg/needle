@@ -231,7 +231,11 @@ const krater = createServer(async (request, response) => {
     // that the recent picks of the first one are gone after a sign out.
     // Written into the page's markup, so only a plain word is taken: the harness
     // listens on every interface, and a link is all it takes to reach it.
-    person: (url.searchParams.get("person") || "ada").match(/^[A-Za-z0-9_-]{1,64}$/)?.[0] || "ada"
+    person: (url.searchParams.get("person") || "ada").match(/^[A-Za-z0-9_-]{1,64}$/)?.[0] || "ada",
+    // ?signedout=1 is the page after a sign out: no bar at all, which is what
+    // the real apps do. Their signed-out pages render no bar either, so nothing
+    // there can take the key back for the person who just left.
+    signedOut: url.searchParams.has("signedout")
   }));
 });
 
@@ -278,7 +282,7 @@ const page = (app, body) => `<!DOCTYPE html>
 // is not the hue the registry gives the app: that hue is the label a peer puts
 // on this app's section. Krater's accent is grape and its hue is sky, and the
 // real app is the same way round.
-const kraterHome = ({ dead = false, slow = false, person = "ada" } = {}) => `<!DOCTYPE html>
+const kraterHome = ({ dead = false, slow = false, person = "ada", signedOut = false } = {}) => `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -292,7 +296,7 @@ const kraterHome = ({ dead = false, slow = false, person = "ada" } = {}) => `<!D
     // What an app does with its own command rows. Sign out here is a reload as
     // nobody, which is the harness's version of "the signed-out page has no bar".
     document.addEventListener("command-bar:command", (event) => {
-      if (event.detail.command === "signout") location.href = "/?person=nobody";
+      if (event.detail.command === "signout") location.href = "/?signedout=1";
     });
   </script>
 </head>
@@ -311,7 +315,7 @@ const kraterHome = ({ dead = false, slow = false, person = "ada" } = {}) => `<!D
   <!-- Selvage's idPatterns entry is deliberately malformed. It is the check
        that one bad pattern in the registry costs that app its id shapes and
        leaves the rest of the bar working. Do not "fix" it. -->
-  <pw-command-bar local-search="/search.json" app-name="Krater" person="${person}">
+${signedOut ? '<p class="muted">Signed out. No bar on this page, the same as the real apps.</p>' : `  <pw-command-bar local-search="/search.json" app-name="Krater" person="${person}">
     <script type="application/json" data-command-bar-registry>
       { "apps": [ { "key": "krater", "name": "Krater", "origin": "${KRATER}", "hue": "sky", "prefixes": ["cnslk"], "idPatterns": ["PTN-[0-9]{4}"] }, { "key": "weave", "name": "Weave", "origin": "${WEAVE}", "search": "/admin/search.json${slow ? "?slow=1" : ""}", "hue": "grape", "prefixes": ["usr","grp"], "idPatterns": ["PWL\\\\d[A-F0-9]{9}"] }, { "key": "selvage", "name": "Selvage", "origin": "${SELVAGE}", "hue": "violet", "prefixes": ["cnsls"], "idPatterns": ["(][bad"] }${dead ? ', { "key": "quilt", "name": "Quilt", "origin": "http://localhost:4399", "search": "/search.json", "hue": "teal", "prefixes": ["tup"] }' : ""} ] }
     </script>
@@ -356,7 +360,7 @@ const kraterHome = ({ dead = false, slow = false, person = "ada" } = {}) => `<!D
 
     <template data-result-type="project" data-result-title="Projects"></template>
     <template data-result-type="user" data-result-title="People"></template>
-  </pw-command-bar>
+  </pw-command-bar>`}
 </body>
 </html>`;
 

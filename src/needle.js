@@ -908,13 +908,28 @@ export class CommandBar extends HTMLElement {
     return (this.getAttribute("person") || "").trim();
   }
 
-  // Who the stored copy belongs to, or "" when there is none. An array is the
-  // shape an older release wrote, with no owner, so it belongs to somebody
-  // this bar cannot name.
+  // Who the stored copy belongs to:
+  //
+  //   null  nothing is stored, or this browser refuses to store. The picks can
+  //         then live in this page and nowhere else, which is all a private
+  //         window could ever do, so a list already in hand is left alone.
+  //   ""    stored, and nobody's: the empty copy a sign out leaves behind, or
+  //         the shape an older release wrote, which carried no owner.
+  //   other the person it belongs to.
+  //
+  // The difference between null and "" is what lets a tab that stayed open find
+  // out that the person it was showing has signed out.
   #storedOwner() {
+    let raw;
+    try {
+      raw = localStorage.getItem(RECENT_KEY);
+    } catch {
+      return null;
+    }
+    if (raw === null) return null;
     let stored;
     try {
-      stored = JSON.parse(localStorage.getItem(RECENT_KEY) || "null");
+      stored = JSON.parse(raw);
     } catch {
       return "";
     }
@@ -922,20 +937,18 @@ export class CommandBar extends HTMLElement {
     return typeof stored.who === "string" ? stored.who : "";
   }
 
-  // Drop the list here and the copy in this browser. Sign out does this: it
-  // must leave nothing of the person behind, not even an empty marker.
+  // Drop the list here, and leave the browser an empty copy that belongs to
+  // nobody. Sign out does this. Removing the key instead would leave no picks
+  // either, but a second tab of the same person would read "nothing stored",
+  // keep drawing the list it holds and write it back on the next pick.
   #forgetRecent() {
     this.#recent = [];
-    try {
-      localStorage.removeItem(RECENT_KEY);
-    } catch {
-      /* a private window refuses to store; nothing was stored either */
-    }
+    this.#claimRecent("");
   }
 
-  // Take the key for `person`, with no picks in it yet. Whatever the last
-  // person left is gone with this write, and the marker stays, which is what a
-  // tab that is behind reads to find out that it is behind.
+  // Take the key for `person` ("" for nobody), with no picks in it. Whatever
+  // the last person left is gone with this write, and the owner stays, which is
+  // what a tab that is behind reads to find out that it is behind.
   #claimRecent(person) {
     try {
       localStorage.setItem(RECENT_KEY, JSON.stringify({ who: person, items: [] }));
@@ -953,9 +966,10 @@ export class CommandBar extends HTMLElement {
     const owner = this.#storedOwner();
     if (person && owner === person) return true;
     this.#recent = [];
-    // This page names nobody, so it keeps nothing and leaves nothing.
+    // This page names nobody, so it keeps nothing, and leaves the browser an
+    // empty copy that belongs to nobody.
     if (!person) {
-      this.#forgetRecent();
+      this.#claimRecent("");
       return false;
     }
     // Somebody else's copy, or none yet. Either way this person takes the key,
@@ -965,13 +979,13 @@ export class CommandBar extends HTMLElement {
   }
 
   // Clear the list this page holds when the browser says it is not this
-  // person's: either the page names nobody, or a tab ahead of this one took the
-  // key. An owner of "" means nothing is stored, which is also what a browser
-  // that refuses to store looks like, so the list is left alone for it.
+  // person's: the page names nobody, this person signed out in another tab, or
+  // a tab ahead of this one took the key. `null` is a browser with nothing
+  // stored, which cannot say either way, so a list in hand is left alone.
   #dropRecentIfNotOurs() {
     const person = this.#personKey();
     const owner = this.#storedOwner();
-    if (!person || (owner && owner !== person)) this.#recent = [];
+    if (!person || (owner !== null && owner !== person)) this.#recent = [];
   }
 
   #loadRecent() {
@@ -997,11 +1011,11 @@ export class CommandBar extends HTMLElement {
       this.#recent = [];
       return;
     }
-    // The tab ahead of this one took the key: its person is the one signed in
-    // now, so this pick is not written and this list is dropped. An owner of ""
-    // is a browser that stores nothing, and the picks stay in this page only.
+    // Either this person signed out in another tab, or a tab ahead of this one
+    // took the key. The pick is not written and this list is dropped. `null` is
+    // a browser that stores nothing, and the picks stay in this page only.
     const owner = this.#storedOwner();
-    if (owner && owner !== person) {
+    if (owner !== null && owner !== person) {
       this.#recent = [];
       return;
     }

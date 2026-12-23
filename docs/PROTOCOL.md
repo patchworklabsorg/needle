@@ -287,12 +287,34 @@ a bar, with its static commands and every peer.
 
 `person` is the signed-in person, as a value that is stable for them in this app
 and means nothing anywhere else: a user id, or a digest of one. The bar keeps the
-recent picks of that person only. It reads a stored copy only when `who` in it is
-the same string, and it removes the copy as soon as it is not, so the next person
-to sign in at this browser reads none of the labels and hints the last one
-collected (a project's status, a member's email and public id). Leave the
-attribute out and the bar stores nothing at all, in either direction. Set it on
-the signed-in page only: there is no signed-out person to keep picks for.
+recent picks of that person only, so the next person to sign in at this browser
+reads none of the labels and hints the last one collected (a project's status, a
+member's email and public id).
+
+How it holds to that:
+
+- The stored copy carries the owner as `who`. As the page loads, the bar takes
+  the key for this person with no picks in it, unless `who` already names them.
+  That one write removes what the last person left, and the owner it leaves is
+  what a tab opened earlier reads to find out that it is behind.
+- Every open asks the browser again. A tab that stayed open across a sign out
+  holds the last person's list in memory, and this is what empties it before a
+  row is drawn.
+- A pick is written only while the key still belongs to this person. The tab
+  that is behind writes nothing.
+- Sign out leaves `{"who": "", "items": []}`: no picks and no person, and still
+  an owner, because a second tab of the same person must be able to tell a sign
+  out from a browser that stores nothing.
+- A browser that refuses to store keeps the picks in the page and nowhere else.
+
+The bar does the sign out part itself for a row with `data-command="signout"`,
+before it fires the event. An app that signs a person out by any other route,
+such as a button in its top bar, calls `forgetRecent()` on the element there.
+
+Leave the attribute out and the bar stores nothing at all, in either direction,
+and says so once in the console. Set it on the signed-in page only: there is no
+signed-out person to keep picks for, and a signed-out page with a bar on it would
+take the key back for the person who just left.
 
 An app leaves `search` out of **its own** entry in the page's registry block. The
 bar asks its own app through `local-search`, and decides a peer by comparing the
