@@ -885,24 +885,58 @@ export class CommandBar extends HTMLElement {
   //
   // A remembered row is checked against the registry again on the way out, so
   // an app dropped from the registry stops opening from here.
-  #loadRecent() {
+  // Who the recent picks belong to: the `person` attribute, which the page sets
+  // to a value that is stable for the signed-in person and means nothing
+  // anywhere else. Without it nothing is stored at all, because the picks
+  // carry labels and hints (a project's status, a member's email and public
+  // id) and the next person at this browser must not read them.
+  #personKey() {
+    return (this.getAttribute("person") || "").trim();
+  }
+
+  #forgetRecent() {
+    this.#recent = [];
     try {
-      const stored = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]");
-      if (!Array.isArray(stored)) return [];
-      return stored
-        .map((entry) => (typeof entry === "string" ? { href: entry, label: entry } : entry))
-        .filter((entry) => entry && typeof entry.href === "string" && typeof entry.label === "string")
-        .slice(0, RECENT_MAX);
+      localStorage.removeItem(RECENT_KEY);
     } catch {
+      /* a private window refuses to store; nothing was stored either */
+    }
+  }
+
+  #loadRecent() {
+    const person = this.#personKey();
+    if (!person) {
+      // An app that names nobody gets no stored picks, in either direction.
+      // A copy left by an older release belongs to somebody unknown: drop it.
+      this.#forgetRecent();
       return [];
     }
+    let stored;
+    try {
+      stored = JSON.parse(localStorage.getItem(RECENT_KEY) || "null");
+    } catch {
+      this.#forgetRecent();
+      return [];
+    }
+    // `who` is checked before a single label is read. An array is the shape an
+    // older release wrote, with no owner, so it is somebody unknown's.
+    if (!stored || typeof stored !== "object" || Array.isArray(stored) || stored.who !== person) {
+      this.#forgetRecent();
+      return [];
+    }
+    if (!Array.isArray(stored.items)) return [];
+    return stored.items
+      .filter((entry) => entry && typeof entry.href === "string" && typeof entry.label === "string")
+      .slice(0, RECENT_MAX);
   }
 
   #remember(href, label, hint) {
     const entry = { href, label: label || href, hint: hint || "" };
     this.#recent = [entry, ...this.#recent.filter((old) => old.href !== href)].slice(0, RECENT_MAX);
+    const person = this.#personKey();
+    if (!person) return;
     try {
-      localStorage.setItem(RECENT_KEY, JSON.stringify(this.#recent));
+      localStorage.setItem(RECENT_KEY, JSON.stringify({ who: person, items: this.#recent }));
     } catch {
       /* a private window refuses to store; the bar still works */
     }

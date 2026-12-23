@@ -85,8 +85,11 @@ check.
    for a signed-in person without the right. Without this, every ordinary
    member sees "Sign in to Weave" while already signed in to Weave.
 
-6. Set `--cmdk-accent` and `--cmdk-accent-soft` to the app's lead patch in its
-   `@theme` block.
+6. Set `--cmdk-accent` and `--cmdk-accent-soft` to the app's own accent token,
+   the one its buttons and links already use. This is not the `hue` the registry
+   gives the app: that hue is the label peers put on the app's section, and the
+   five are different so that five sections are told apart. Krater's hue is
+   `sky` and its accent is grape, and both are right.
 
 7. Add the peers to `connect-src` in the content security policy.
 
@@ -108,15 +111,22 @@ They are in Weave today and must survive:
    `theme.js` and `local-time.js`. `needle.js` is an ES module, so load it with
    `<script type="module" src=...>`, not a plain `<script src>`.
 
-2. Add a `/search.json` route that returns projects, proposals and machines the
-   current user may see, through Krater's own `deps` authorization. Five rows
-   per type, `[]` under two characters.
+2. Add a `/search.json` route that returns the projects the current user may
+   see, through Krater's own `deps` authorization. Five rows, `[]` under two
+   characters. Boxes come later, in krater#245: their pages gate on
+   `teams.on_team` (accepted members only, not invited) and on `compute_on`, so
+   they need their own clause, not the projects one.
 
-3. Add `CORSMiddleware` with the registry origins and
-   `allow_credentials=True`.
+3. Set the CORS headers in the route, on every answer it returns, the refusals
+   included. Not `CORSMiddleware`: added to the app it would let a peer read
+   every Krater route with the person's cookie, and this is the one route meant
+   to answer a peer. Nothing can be promised for a failure raised before the
+   route (a 400 from a validation handler, a 500): the bar reads those as "did
+   not answer", which is the right reading.
 
 4. Put the markup in `templates/base.html`, with the registry rendered from
-   Krater's settings for the environment.
+   Krater's settings for the environment. Leave `search` out of Krater's own
+   entry, and set `person` (see PROTOCOL.md, "The element").
 
 Krater is the case that proves the module needs no framework. If it works here
 it works anywhere in Patchwork.
@@ -133,7 +143,9 @@ For each app, in a browser, signed in:
 - [ ] Signed out of a peer: one row offers to sign in there.
 - [ ] Signed in to a peer without the right: no rows from it, and no error.
 - [ ] A peer that is stopped: one line, and the rest of the bar still works.
-- [ ] The selected row follows the app's lead patch, not Weave's grape.
+- [ ] The selected row follows the app's own accent token.
+- [ ] After a sign out, the next person to sign in sees no recent picks.
+- [ ] The bar never lists the app itself as a peer, at `127.0.0.1` as well.
 - [ ] A screen reader reads the row count, the label, the hint and "opens X".
 - [ ] The console shows no content security policy error.
 - [ ] On staging, the bar asks the staging peers and nothing in production.

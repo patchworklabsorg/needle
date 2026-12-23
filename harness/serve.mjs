@@ -226,7 +226,10 @@ const krater = createServer(async (request, response) => {
   // being down costs only its own rows.
   send(response, 200, "text/html", kraterHome({
     dead: url.searchParams.has("dead"),
-    slow: url.searchParams.has("slow")
+    slow: url.searchParams.has("slow"),
+    // ?person=<anything> stands in for a second person at this browser, to show
+    // that the recent picks of the first one are gone after a sign out.
+    person: url.searchParams.get("person") || "ada"
   }));
 });
 
@@ -271,7 +274,7 @@ const page = (app, body) => `<!DOCTYPE html>
 
 // Krater's lead patch is its own: this one sets --cmdk-accent to a teal, so the
 // bar wears Krater and not Weave's grape.
-const kraterHome = ({ dead = false, slow = false } = {}) => `<!DOCTYPE html>
+const kraterHome = ({ dead = false, slow = false, person = "ada" } = {}) => `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -297,7 +300,7 @@ const kraterHome = ({ dead = false, slow = false } = {}) => `<!DOCTYPE html>
   <!-- Selvage's idPatterns entry is deliberately malformed. It is the check
        that one bad pattern in the registry costs that app its id shapes and
        leaves the rest of the bar working. Do not "fix" it. -->
-  <pw-command-bar local-search="/search.json" app-name="Krater">
+  <pw-command-bar local-search="/search.json" app-name="Krater" person="${person}">
     <script type="application/json" data-command-bar-registry>
       { "apps": [ { "key": "krater", "name": "Krater", "origin": "${KRATER}", "hue": "sky", "prefixes": ["cnslk"], "idPatterns": ["PTN-[0-9]{4}"] }, { "key": "weave", "name": "Weave", "origin": "${WEAVE}", "search": "/admin/search.json${slow ? "?slow=1" : ""}", "hue": "grape", "prefixes": ["usr","grp"], "idPatterns": ["PWL\\\\d[A-F0-9]{9}"] }, { "key": "selvage", "name": "Selvage", "origin": "${SELVAGE}", "hue": "violet", "prefixes": ["cnsls"], "idPatterns": ["(][bad"] }${dead ? ', { "key": "quilt", "name": "Quilt", "origin": "http://localhost:4399", "search": "/search.json", "hue": "teal", "prefixes": ["tup"] }' : ""} ] }
     </script>

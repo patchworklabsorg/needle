@@ -258,7 +258,7 @@ FEDERATION.md, which can serve the full table to an authenticated build.
 ## The element
 
 ```html
-<pw-command-bar local-search="/search.json" app-name="Krater">
+<pw-command-bar local-search="/search.json" app-name="Krater" person="4b7f…">
   <script type="application/json" data-command-bar-registry>…</script>
 
   <dialog class="cmdk" data-command-bar-dialog closedby="any" aria-label="Search and commands">
@@ -284,6 +284,25 @@ FEDERATION.md, which can serve the full table to an authenticated build.
 
 `local-search` is optional. An app with no search endpoint of its own still gets
 a bar, with its static commands and every peer.
+
+`person` is the signed-in person, as a value that is stable for them in this app
+and means nothing anywhere else: a user id, or a digest of one. The bar keeps the
+recent picks of that person only. It reads a stored copy only when `who` in it is
+the same string, and it removes the copy as soon as it is not, so the next person
+to sign in at this browser reads none of the labels and hints the last one
+collected (a project's status, a member's email and public id). Leave the
+attribute out and the bar stores nothing at all, in either direction. Set it on
+the signed-in page only: there is no signed-out person to keep picks for.
+
+An app leaves `search` out of **its own** entry in the page's registry block. The
+bar asks its own app through `local-search`, and decides a peer by comparing the
+entry's origin with `window.location.origin`. Those two strings differ whenever
+the app is served somewhere other than its registry origin: `127.0.0.1` in place
+of `localhost`, a tunnel, a preview host. The entry would then become a peer of
+itself, the page would ask itself through an origin its own `connect-src` does
+not hold, and the bar would show the app twice, once saying it did not answer.
+Keep the rest of the entry: its `prefixes` and `idPatterns` are how a pasted id
+of the app's own finds its record.
 
 ### Commands the app owns
 
