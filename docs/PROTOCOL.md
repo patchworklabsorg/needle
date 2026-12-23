@@ -200,6 +200,37 @@ registry from anything a person submits.**
 `internal-docs/encoded-id-prefixes.md`. Add a prefix there first, in the pull
 request that takes it, then here.
 
+### Private additions
+
+**This repo is public.** `registry/apps.json` carries only what is already
+public: the apps whose own repos are public, and their prefixes.
+
+Selvage and Quilt are private repos, so their prefixes are not in the file.
+Their entries are there, with an empty `prefixes`, because the other apps still
+need to know those origins exist in order to link to them.
+
+An app in a private repo adds its own prefixes when it embeds the list:
+
+```ruby
+# config/initializers/command_bar.rb, in the private app
+CommandBar::REGISTRY.extend_app("quilt", prefixes: %w[tup cnslq])
+```
+
+The merge happens on the app's own server, never in the browser. The rule is
+one line:
+
+> Whatever an app adds applies to its own entry only. An app may not add
+> prefixes, origins or patterns for another app.
+
+An app may only widen what the bar will *offer*, never what the bar will
+*trust*: the origin allowlist stays the checked-in file, so a private app
+cannot add an origin that results may point at.
+
+The cost is that a person on Krater who pastes `tup_4kJ…` gets no id row,
+because Krater's copy of the registry does not know Quilt owns `tup`. Quilt's
+own bar routes it. If that becomes annoying, the fix is the internal API in
+FEDERATION.md, which can serve the full table to an authenticated build.
+
 ## The element
 
 ```html

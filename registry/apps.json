@@ -1,5 +1,5 @@
 {
-  "$comment": "The Patchwork app registry: who the command bar may ask, who it may open, what colour patch each app is, and which public ids it owns. One entry per app per environment. An app's own server picks the environment and embeds the matching list, so the browser never chooses its own peers. Keys match internal-docs/names.md, hues are token names from internal-docs/design/tokens.md, and the ids come from internal-docs/encoded-id-prefixes.md, where a prefix belongs to one model in one app. `prefixes` holds encoded-id prefixes, which the bar matches only before an underscore, because that separator is what tells `usr_k5qx9z` from the word `user`. `idPatterns` holds the schemes that are not encoded ids and have no prefix to take, as anchored and case-insensitive patterns.",
+  "$comment": "The Patchwork app registry: who the command bar may ask, who it may open, what colour patch each app is, and which public ids it owns. One entry per app per environment. An app's own server picks the environment and embeds the matching list, so the browser never chooses its own peers. Keys match internal-docs/names.md, hues are token names from internal-docs/design/tokens.md, and the ids come from internal-docs/encoded-id-prefixes.md, where a prefix belongs to one model in one app. `prefixes` holds encoded-id prefixes, which the bar matches only before an underscore, because that separator is what tells `usr_k5qx9z` from the word `user`. `idPatterns` holds the schemes that are not encoded ids, as anchored, case-insensitive patterns. THIS REPO IS PUBLIC: it carries only what is already public. An app in a private repo adds its own prefixes server side when it embeds this list. See docs/PROTOCOL.md, \"Private additions\".",
   "version": 1,
   "environments": {
     "production": {
@@ -61,13 +61,11 @@
           "icon": "wallet",
           "what": "money: patches, transfers, budgets",
           "hue": "teal",
-          "prefixes": [
-            "tup",
-            "cnslq"
-          ],
+          "prefixes": [],
           "idPatterns": [
             "QLT-[0-9]+-[A-Za-z0-9]{6,}"
-          ]
+          ],
+          "$prefixes": "Quilt is a private repo. It adds its own prefixes server side."
         },
         {
           "key": "stash",
@@ -94,9 +92,8 @@
           "icon": "message-circle",
           "what": "Slack: members, shushes, bans, cases",
           "hue": "violet",
-          "prefixes": [
-            "cnsls"
-          ]
+          "prefixes": [],
+          "$prefixes": "Selvage is a private repo. It adds its own prefixes server side."
         }
       ]
     },
@@ -156,13 +153,11 @@
           "search": "/search.json",
           "icon": "wallet",
           "hue": "teal",
-          "prefixes": [
-            "tup",
-            "cnslq"
-          ],
+          "prefixes": [],
           "idPatterns": [
             "QLT-[0-9]+-[A-Za-z0-9]{6,}"
-          ]
+          ],
+          "$prefixes": "Quilt is a private repo. It adds its own prefixes server side."
         },
         {
           "key": "stash",
@@ -187,9 +182,8 @@
           "search": "/admin/search.json",
           "icon": "message-circle",
           "hue": "violet",
-          "prefixes": [
-            "cnsls"
-          ]
+          "prefixes": [],
+          "$prefixes": "Selvage is a private repo. It adds its own prefixes server side."
         }
       ]
     },
@@ -250,13 +244,11 @@
           "search": "/search.json",
           "icon": "wallet",
           "hue": "teal",
-          "prefixes": [
-            "tup",
-            "cnslq"
-          ],
+          "prefixes": [],
           "idPatterns": [
             "QLT-[0-9]+-[A-Za-z0-9]{6,}"
-          ]
+          ],
+          "$prefixes": "Quilt is a private repo. It adds its own prefixes server side."
         },
         {
           "key": "stash",
@@ -281,9 +273,8 @@
           "search": "/admin/search.json",
           "icon": "message-circle",
           "hue": "violet",
-          "prefixes": [
-            "cnsls"
-          ]
+          "prefixes": [],
+          "$prefixes": "Selvage is a private repo. It adds its own prefixes server side."
         }
       ]
     }
