@@ -41,19 +41,18 @@ fi
 # NEEDLE_VENDOR_UNRELEASED=1 skips the provenance check and marks the version. needle's own CI uses it,
 # because a pull request's HEAD is on no branch yet; so can a developer trying a change in an app before
 # pushing it. Never commit a copy vendored that way: the "+unreleased" in the marker says what it is.
-version=$(git describe --tags --exact-match 2>/dev/null || true)
-if [ -z "$version" ]; then
-  version=$(git rev-parse --short HEAD)
-  if ! git merge-base --is-ancestor HEAD origin/main 2>/dev/null; then
-    if [ "${NEEDLE_VENDOR_UNRELEASED:-0}" != "1" ]; then
-      echo "refusing: HEAD is neither a tag nor on origin/main, so the version would claim more than it can" >&2
-      echo "  tag the release, or push to main first" >&2
-      echo "  to try it anyway: NEEDLE_VENDOR_UNRELEASED=1 scripts/vendor.sh $target" >&2
-      exit 1
-    fi
-    echo "warning: vendoring $version, which needle has not released" >&2
-    version="$version+unreleased"
+# A tag is the version's name, never the proof: `git tag wip` on any commit would otherwise pass. The
+# proof is that the commit is on origin/main.
+version=$(git describe --tags --exact-match 2>/dev/null || git rev-parse --short HEAD)
+if ! git merge-base --is-ancestor HEAD origin/main 2>/dev/null; then
+  if [ "${NEEDLE_VENDOR_UNRELEASED:-0}" != "1" ]; then
+    echo "refusing: HEAD is not on origin/main, so the version would claim more than it can" >&2
+    echo "  push to main first, then tag the release" >&2
+    echo "  to try it in an app before then: NEEDLE_VENDOR_UNRELEASED=1 scripts/vendor.sh $target" >&2
+    exit 1
   fi
+  echo "warning: vendoring $version, which needle has not released" >&2
+  version="$version+unreleased"
 fi
 
 # The registry is the CORS allowlist and the link allowlist. Never hand an app a copy that needle's own

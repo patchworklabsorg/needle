@@ -112,7 +112,8 @@
             "evt",
             "fol",
             "rpt"
-          ]
+          ],
+          "$prefixes": "`aud`, `evt` and `rpt` have index pages only today. Stash's `/id/` route must open the index filtered by the id, or these three send people nowhere."
         },
         {
           "key": "selvage",
@@ -234,7 +235,8 @@
             "evt",
             "fol",
             "rpt"
-          ]
+          ],
+          "$prefixes": "`aud`, `evt` and `rpt` have index pages only today. Stash's `/id/` route must open the index filtered by the id, or these three send people nowhere."
         },
         {
           "key": "selvage",
@@ -356,7 +358,8 @@
             "evt",
             "fol",
             "rpt"
-          ]
+          ],
+          "$prefixes": "`aud`, `evt` and `rpt` have index pages only today. Stash's `/id/` route must open the index filtered by the id, or these three send people nowhere."
         },
         {
           "key": "selvage",

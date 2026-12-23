@@ -20,7 +20,7 @@ the case that proves the module works outside Rails.
 |---|---|---|---|
 | Weave | `/admin/search.json` | a Stimulus copy | answer JSON, not redirects (see below); CORS headers; swap the copy for the module |
 | Selvage | `/admin/search.json` | a Stimulus copy | check how it refuses, as for Weave; CORS headers; swap the copy for the module |
-| Stash | none | a Stimulus copy | an endpoint; swap the copy for the module |
+| Stash | none | a Stimulus copy | an endpoint; swap the copy for the module; an `/id/` route for `aud`, `evt` and `rpt`, which today have index pages only |
 | Krater | none | none | an endpoint and a bar, both new |
 | Quilt | none | none | an endpoint; a bar needs a CSP change first |
 
@@ -54,12 +54,14 @@ check.
 
 ## Rails
 
-1. Vendor the files as above and point the asset pipeline at them. Weave and
-   Stash build JavaScript with bun, and import by relative path, so nothing
-   else is needed. Selvage and Quilt use importmap, and `vendor/needle` is not
-   on the asset path: add
-   `config.assets.paths << Rails.root.join("vendor/needle")` before the `pin`,
-   or the pin serves a 404 in production.
+1. Vendor the files as above and point the asset pipeline at them. The four
+   Rails apps do not share one:
+
+   | App | Pipeline | What step 1 is |
+   |---|---|---|
+   | Weave, Stash | propshaft + jsbundling (bun) | nothing: `import "../../vendor/needle/needle.js"` resolves by relative path |
+   | Selvage | propshaft + importmap | `config.assets.paths << Rails.root.join("vendor/needle")`, then `pin "needle", to: "needle.js"`. `vendor/needle` is on no default asset path, so without that line the pin serves a 404 in production |
+   | Quilt | propshaft, no JavaScript at all | Quilt needs a JavaScript setup before it can have a bar. It can serve the endpoint today |
 
 2. Delete `app/javascript/controllers/command_bar_controller.js` and the
    `data-controller="command-bar"` attribute. The element replaces both.

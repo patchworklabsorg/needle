@@ -48,6 +48,8 @@ jobs:
           # A pull request's HEAD is on no branch yet, so the provenance check has to be told that
           # this run is the self-test and not a release.
           export NEEDLE_VENDOR_UNRELEASED=1
+          # And tell check-vendored.sh that the "+unreleased" copy this step just wrote is expected here.
+          export NEEDLE_ALLOW_UNRELEASED=1
           out="$RUNNER_TEMP/vendored"
           bash scripts/vendor.sh "$out"
           bash scripts/check-vendored.sh "$out"
@@ -62,11 +64,26 @@ jobs:
             cp "$RUNNER_TEMP/keep" "$out/$file"
           done
 
-          # The marker is the list of what gets checked, so it must name every file.
-          grep -v '  apps.json$' "$out/NEEDLE-VERSION" > "$RUNNER_TEMP/marker"
-          cp "$RUNNER_TEMP/marker" "$out/NEEDLE-VERSION"
+          # The marker must name every file with its own hash line, so neither deleting that line nor
+          # commenting it out may pass.
+          cp "$out/NEEDLE-VERSION" "$RUNNER_TEMP/marker"
+          grep -v '  apps.json$' "$RUNNER_TEMP/marker" > "$out/NEEDLE-VERSION"
           if bash scripts/check-vendored.sh "$out" 2>/dev/null; then
             echo "check-vendored.sh accepted a marker that does not name apps.json" >&2
+            exit 1
+          fi
+          sed 's|^\([0-9a-f]*  apps.json\)$|# \1|' "$RUNNER_TEMP/marker" > "$out/NEEDLE-VERSION"
+          echo '{}' > "$out/apps.json"
+          if bash scripts/check-vendored.sh "$out" 2>/dev/null; then
+            echo "check-vendored.sh accepted a commented-out hash line" >&2
+            exit 1
+          fi
+          cp "$RUNNER_TEMP/marker" "$out/NEEDLE-VERSION"
+          cp registry/apps.json "$out/apps.json"
+
+          # An app must never ship a copy needle has not released.
+          if NEEDLE_ALLOW_UNRELEASED=0 bash scripts/check-vendored.sh "$out" 2>/dev/null; then
+            echo "check-vendored.sh accepted an unreleased copy" >&2
             exit 1
           fi
 

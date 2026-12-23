@@ -174,9 +174,11 @@ the environment and writes the matching list into the page:
 </script>
 ```
 
-The environment is the **app's own**, never `Rails.env`. Weave, Krater and Quilt
-run staging with the production setting, to get the production checks, and each
-has its own staging switch:
+The environment is the **app's own**. For Quilt, Stash and Selvage that is
+`Rails.env`, because each has a real `staging` environment. Weave and Krater do
+not: they run staging with the production setting, to get the production
+checks, and tell it apart with their own switch. There `Rails.env` is the wrong
+answer:
 
 ```ruby
 def self.environment
@@ -187,11 +189,17 @@ def self.environment
 end
 ```
 
-Reading `Rails.env` instead gives staging the production list: its bar asks the
-production apps, and production origins end up in staging's CORS allowlist.
+Reading `Rails.env` in those two gives staging the production list: its bar asks
+the production apps, and production origins end up in staging's CORS allowlist.
+Whichever an app uses, a test must pin it: see
+[ADOPTION.md](ADOPTION.md#checks).
 
 The browser never chooses its own peers. The registry is both the list of apps
 to ask and the allowlist of origins a result may point at.
+
+A key that starts with `$` is a note to whoever reads the file, not a field.
+The server drops those keys before it writes the list into the page: the
+browser has no use for them, and they are the only part of the file in prose.
 
 ### The fields
 
