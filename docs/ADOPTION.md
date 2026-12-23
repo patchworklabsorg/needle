@@ -41,6 +41,11 @@ records the version and a hash of each file. Copy `scripts/check-vendored.sh`
 into the app and run it in the app's CI, so a hand edit to the copy fails the
 build instead of drifting quietly.
 
+Already vendored before this? A `NEEDLE-VERSION` with only two hash lines is a
+copy from before `apps.json` joined the check. Re-run `vendor.sh`, point the
+app's reader at `vendor/needle/apps.json`, delete the app's own copy, and copy
+`check-vendored.sh` again.
+
 `apps.json` is vendored with the code and is read from that directory, not
 copied into the app's own config. It is the CORS allowlist and the link
 allowlist, so an edit on one side changes who may read a person's search
@@ -50,7 +55,11 @@ check.
 ## Rails
 
 1. Vendor the files as above and point the asset pipeline at them. Weave and
-   Stash build JavaScript with bun; Selvage and Quilt use importmap.
+   Stash build JavaScript with bun, and import by relative path, so nothing
+   else is needed. Selvage and Quilt use importmap, and `vendor/needle` is not
+   on the asset path: add
+   `config.assets.paths << Rails.root.join("vendor/needle")` before the `pin`,
+   or the pin serves a 404 in production.
 
 2. Delete `app/javascript/controllers/command_bar_controller.js` and the
    `data-controller="command-bar"` attribute. The element replaces both.

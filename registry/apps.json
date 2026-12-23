@@ -76,14 +76,11 @@
           "origin": "https://krater.patchworklabs.org",
           "search": "/search.json",
           "icon": "telescope",
-          "what": "Ganymede: projects, proposals, machines",
+          "what": "Ganymede: projects",
           "hue": "sky",
-          "prefixes": [
-            "cnslk"
-          ],
-          "idPatterns": [
-            "PTN-[0-9]{4}"
-          ]
+          "prefixes": [],
+          "$prefixes": "Krater's records are UUIDs. `cnslk` is reserved for console sign-in requests in internal-docs and is not built yet.",
+          "$idPatterns": "A `PTN-` site code is admin-only and has no page of its own, and there are only 10,000 of them, so a public lookup would say which exist."
         },
         {
           "key": "quilt",
@@ -112,8 +109,9 @@
             "art",
             "aud",
             "cap",
+            "evt",
             "fol",
-            "cnslt"
+            "rpt"
           ]
         },
         {
@@ -203,12 +201,10 @@
           "search": "/search.json",
           "icon": "telescope",
           "hue": "sky",
-          "prefixes": [
-            "cnslk"
-          ],
-          "idPatterns": [
-            "PTN-[0-9]{4}"
-          ]
+          "prefixes": [],
+          "$prefixes": "Krater's records are UUIDs. `cnslk` is reserved for console sign-in requests in internal-docs and is not built yet.",
+          "$idPatterns": "A `PTN-` site code is admin-only and has no page of its own, and there are only 10,000 of them, so a public lookup would say which exist.",
+          "what": "Ganymede: projects"
         },
         {
           "key": "quilt",
@@ -235,8 +231,9 @@
             "art",
             "aud",
             "cap",
+            "evt",
             "fol",
-            "cnslt"
+            "rpt"
           ]
         },
         {
@@ -326,12 +323,10 @@
           "search": "/search.json",
           "icon": "telescope",
           "hue": "sky",
-          "prefixes": [
-            "cnslk"
-          ],
-          "idPatterns": [
-            "PTN-[0-9]{4}"
-          ]
+          "prefixes": [],
+          "$prefixes": "Krater's records are UUIDs. `cnslk` is reserved for console sign-in requests in internal-docs and is not built yet.",
+          "$idPatterns": "A `PTN-` site code is admin-only and has no page of its own, and there are only 10,000 of them, so a public lookup would say which exist.",
+          "what": "Ganymede: projects"
         },
         {
           "key": "quilt",
@@ -358,8 +353,9 @@
             "art",
             "aud",
             "cap",
+            "evt",
             "fol",
-            "cnslt"
+            "rpt"
           ]
         },
         {

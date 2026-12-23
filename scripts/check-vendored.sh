@@ -13,6 +13,11 @@
 
 set -euo pipefail
 
+#: Everything vendor.sh writes. The marker must name all of them: without this the marker is the only
+#: list of what gets checked, so deleting a line, or vendoring with a version of vendor.sh that did not
+#: copy apps.json, silently drops a file out of the check.
+files="needle.js needle.css apps.json"
+
 dir=${1:-}
 if [ -z "$dir" ]; then
   echo "usage: check-vendored.sh <directory holding NEEDLE-VERSION>" >&2
@@ -26,7 +31,17 @@ if [ ! -f "$marker" ]; then
 fi
 
 status=0
-while read -r want file; do
+
+for name in $files; do
+  if ! grep -q "  $name\$" "$marker"; then
+    echo "marker does not record $name: re-run needle's scripts/vendor.sh" >&2
+    status=1
+  fi
+done
+
+# `|| [ -n "$want" ]`: `read` returns false on a last line with no trailing newline, and apps.json is the
+# last line. Without this, stripping that newline skips it.
+while read -r want file || [ -n "$want" ]; do
   case $want in \#* | version) continue ;; esac
   path="$dir/$file"
   if [ ! -f "$path" ]; then

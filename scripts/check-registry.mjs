@@ -26,12 +26,15 @@ const PREFIX = /^[a-z]{2,8}$/;
 const HUE = /^[a-z][a-z-]*$/;
 const KEY = /^[a-z][a-z0-9-]*$/;
 
+// Across every environment, not only inside one. A single origin in two blocks would let a staging bar
+// read production results, and staging would answer a production origin with the person's cookie.
+const seenOrigin = new Map();
+
 for (const [envName, env] of Object.entries(registry.environments ?? {})) {
   const apps = env.apps ?? [];
   if (apps.length === 0) fail(envName, "has no apps");
 
   const seenKey = new Map();
-  const seenOrigin = new Map();
   // A prefix belongs to one model in one app. Across apps it must be unique.
   const seenPrefix = new Map();
 
@@ -62,12 +65,25 @@ for (const [envName, env] of Object.entries(registry.environments ?? {})) {
         }
         const other = seenOrigin.get(app.origin);
         if (other) fail(at, `origin "${app.origin}" is also ${other}`);
-        seenOrigin.set(app.origin, app.key);
+        seenOrigin.set(app.origin, at);
       }
     }
 
-    if (app.search && !app.search.startsWith("/")) {
-      fail(at, `search "${app.search}" must be a path`);
+    if (app.search) {
+      // A path on the app's own origin, and nothing else. `//host/x` and `/\host/x` both start with a
+      // slash and both resolve to another host: needle fetches `new URL(app.search, origin)` with
+      // credentials, so either one hands a person's keystrokes to that host and lets it answer with rows
+      // wearing the trusted app's name.
+      const resolved = (() => {
+        try {
+          return new URL(app.search, "https://registry.invalid");
+        } catch {
+          return null;
+        }
+      })();
+      if (!app.search.startsWith("/") || !resolved || resolved.origin !== "https://registry.invalid") {
+        fail(at, `search "${app.search}" must be a path on the app's own origin`);
+      }
     }
     if (app.hue && !HUE.test(app.hue)) {
       fail(at, `hue "${app.hue}" is not a token name`);

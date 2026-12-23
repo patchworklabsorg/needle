@@ -34,3 +34,40 @@ jobs:
       # is silent at runtime: the bar offers the wrong row, or no row.
       - name: Check the registry
         run: node scripts/check-registry.mjs
+
+      # vendor.sh writes the copy each app ships, and check-vendored.sh is what
+      # the apps' own CI runs against it. Both are shell, so a typo is silent
+      # until an app upgrades. This round trip is also the proof that the hash
+      # check really covers apps.json.
+      - name: Check the vendoring scripts
+        run: |
+          set -euo pipefail
+          bash -n scripts/vendor.sh
+          bash -n scripts/check-vendored.sh
+
+          # A pull request's HEAD is on no branch yet, so the provenance check has to be told that
+          # this run is the self-test and not a release.
+          export NEEDLE_VENDOR_UNRELEASED=1
+          out="$RUNNER_TEMP/vendored"
+          bash scripts/vendor.sh "$out"
+          bash scripts/check-vendored.sh "$out"
+
+          for file in needle.js needle.css apps.json; do
+            cp "$out/$file" "$RUNNER_TEMP/keep"
+            printf '\n/* edited */\n' >> "$out/$file"
+            if bash scripts/check-vendored.sh "$out" 2>/dev/null; then
+              echo "check-vendored.sh did not notice an edit to $file" >&2
+              exit 1
+            fi
+            cp "$RUNNER_TEMP/keep" "$out/$file"
+          done
+
+          # The marker is the list of what gets checked, so it must name every file.
+          grep -v '  apps.json$' "$out/NEEDLE-VERSION" > "$RUNNER_TEMP/marker"
+          cp "$RUNNER_TEMP/marker" "$out/NEEDLE-VERSION"
+          if bash scripts/check-vendored.sh "$out" 2>/dev/null; then
+            echo "check-vendored.sh accepted a marker that does not name apps.json" >&2
+            exit 1
+          fi
+
+          echo "the vendoring round trip holds"

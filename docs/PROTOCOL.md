@@ -170,9 +170,25 @@ the environment and writes the matching list into the page:
 
 ```erb
 <script type="application/json" data-command-bar-registry>
-  <%= CommandBar::REGISTRY.for(Rails.env).to_json.html_safe %>
+  <%= CommandBar.to_json_for_page.html_safe %>
 </script>
 ```
+
+The environment is the **app's own**, never `Rails.env`. Weave, Krater and Quilt
+run staging with the production setting, to get the production checks, and each
+has its own staging switch:
+
+```ruby
+def self.environment
+  return "staging" if Weave.staging?        # WEAVE_ENV, not Rails.env
+  return "production" if Rails.env.production?
+
+  "development"
+end
+```
+
+Reading `Rails.env` instead gives staging the production list: its bar asks the
+production apps, and production origins end up in staging's CORS allowlist.
 
 The browser never chooses its own peers. The registry is both the list of apps
 to ask and the allowlist of origins a result may point at.

@@ -29,11 +29,36 @@ fi
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
 cd "$here"
 
-version=$(git describe --tags --exact-match 2>/dev/null || git rev-parse --short HEAD)
 if ! git diff --quiet || ! git diff --cached --quiet; then
   echo "refusing: the needle checkout has uncommitted changes, so the version would be a lie" >&2
   exit 1
 fi
+
+# The marker says "this is what needle shipped", and the app's CI reads it as verification. So say it only
+# about a commit that needle really shipped: an exact tag, or a commit already on origin/main. Without
+# this, a registry edited on a branch gets a hash that reads as verified in five apps.
+#
+# NEEDLE_VENDOR_UNRELEASED=1 skips the provenance check and marks the version. needle's own CI uses it,
+# because a pull request's HEAD is on no branch yet; so can a developer trying a change in an app before
+# pushing it. Never commit a copy vendored that way: the "+unreleased" in the marker says what it is.
+version=$(git describe --tags --exact-match 2>/dev/null || true)
+if [ -z "$version" ]; then
+  version=$(git rev-parse --short HEAD)
+  if ! git merge-base --is-ancestor HEAD origin/main 2>/dev/null; then
+    if [ "${NEEDLE_VENDOR_UNRELEASED:-0}" != "1" ]; then
+      echo "refusing: HEAD is neither a tag nor on origin/main, so the version would claim more than it can" >&2
+      echo "  tag the release, or push to main first" >&2
+      echo "  to try it anyway: NEEDLE_VENDOR_UNRELEASED=1 scripts/vendor.sh $target" >&2
+      exit 1
+    fi
+    echo "warning: vendoring $version, which needle has not released" >&2
+    version="$version+unreleased"
+  fi
+fi
+
+# The registry is the CORS allowlist and the link allowlist. Never hand an app a copy that needle's own
+# rules reject.
+node scripts/check-registry.mjs
 
 mkdir -p "$target"
 cp src/needle.js src/needle.css registry/apps.json "$target/"
