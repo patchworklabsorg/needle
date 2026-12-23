@@ -93,6 +93,35 @@ Each peer has its own 2.5 second deadline and its own error handling. Results
 are drawn as each app answers, so a dead app costs only its own rows and one
 line of text. This is verified in the harness with `?dead=1`.
 
+## A pasted id needs nobody
+
+Not every answer needs a search. `internal-docs/encoded-id-prefixes.md` says a
+prefix belongs to one model in one app, which makes prefix to app a fact the
+whole company already agrees on. So when a person pastes `usr_k5qx9z` the bar
+can say "Open `usr_k5qx9z` in Weave" with no request to any app, above the
+results that are still arriving.
+
+It does not claim the record exists. The app that owns the id decides that, on
+the page that opens.
+
+Two id shapes, and the difference matters:
+
+- **Encoded ids**, `prefix_body`. The bar matches the prefix **only before an
+  underscore**, because the separator is the whole rule. Without it, `session`
+  reads as the live prefix `ses`, `capture` as `cap` and `appears` as `app`, so
+  ordinary words would be offered as ids.
+- **The other schemes**, which are not encoded ids and have no prefix to take:
+  Weave's `PWL…`, Krater's `PTN-1234`, Quilt's `QLT-<type>-<id>`. Each app
+  names its own in the registry as an anchored pattern.
+
+The registry's `prefixes` and `idPatterns` are a hand copy of
+`encoded-id-prefixes.md`. That copy will drift, and that drift is the concrete
+case for serving these facts from one place. See "The internal API" below.
+
+`encoded-id-prefixes.md` is inconsistent about the Weave user id: it says "`PWL`
+and 10 characters" and gives `PWL5A1B2C3D4`, which is nine. The pattern takes
+both until the doc is fixed.
+
 ## What this widens
 
 Allowing an origin in the CORS list lets **any script running on that origin**

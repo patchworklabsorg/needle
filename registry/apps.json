@@ -1,5 +1,5 @@
 {
-  "$comment": "The Patchwork app registry: who the command bar may ask, and who it may open. One entry per app per environment. An app's own server picks the environment and embeds the matching list, so the browser never chooses its own peers. Keys match internal-docs/names.md.",
+  "$comment": "The Patchwork app registry: who the command bar may ask, who it may open, what colour patch each app is, and which public ids it owns. One entry per app per environment. An app's own server picks the environment and embeds the matching list, so the browser never chooses its own peers. Keys match internal-docs/names.md, hues are token names from internal-docs/design/tokens.md, and the ids come from internal-docs/encoded-id-prefixes.md, where a prefix belongs to one model in one app. `prefixes` holds encoded-id prefixes, which the bar matches only before an underscore, because that separator is what tells `usr_k5qx9z` from the word `user`. `idPatterns` holds the schemes that are not encoded ids and have no prefix to take, as anchored and case-insensitive patterns.",
   "version": 1,
   "environments": {
     "production": {
@@ -10,7 +10,33 @@
           "origin": "https://weave.patchworklabs.org",
           "search": "/admin/search.json",
           "icon": "fingerprint",
-          "what": "identity: people, groups, OAuth apps"
+          "what": "identity: people, groups, OAuth apps",
+          "hue": "grape",
+          "prefixes": [
+            "usr",
+            "grp",
+            "app",
+            "eml",
+            "ses",
+            "usess",
+            "srvc",
+            "skey",
+            "sku",
+            "swh",
+            "addr",
+            "aag",
+            "arole",
+            "aras",
+            "imp",
+            "laud",
+            "mlink",
+            "gmem",
+            "cnslw",
+            "whkdlr"
+          ],
+          "idPatterns": [
+            "PWL[A-Za-z0-9]{9,10}"
+          ]
         },
         {
           "key": "krater",
@@ -18,7 +44,14 @@
           "origin": "https://krater.patchworklabs.org",
           "search": "/search.json",
           "icon": "telescope",
-          "what": "Ganymede: projects, proposals, machines"
+          "what": "Ganymede: projects, proposals, machines",
+          "hue": "sky",
+          "prefixes": [
+            "cnslk"
+          ],
+          "idPatterns": [
+            "PTN-[0-9]{4}"
+          ]
         },
         {
           "key": "quilt",
@@ -26,7 +59,15 @@
           "origin": "https://quilt.patchworklabs.org",
           "search": "/search.json",
           "icon": "wallet",
-          "what": "money: patches, transfers, budgets"
+          "what": "money: patches, transfers, budgets",
+          "hue": "teal",
+          "prefixes": [
+            "tup",
+            "cnslq"
+          ],
+          "idPatterns": [
+            "QLT-[0-9]+-[A-Za-z0-9]{6,}"
+          ]
         },
         {
           "key": "stash",
@@ -34,7 +75,16 @@
           "origin": "https://stash.patchworklabs.org",
           "search": "/search.json",
           "icon": "archive",
-          "what": "the archive: pages, repositories, media"
+          "what": "the archive: pages, repositories, media",
+          "hue": "orchid",
+          "prefixes": [
+            "arc",
+            "art",
+            "aud",
+            "cap",
+            "fol",
+            "cnslt"
+          ]
         },
         {
           "key": "selvage",
@@ -42,7 +92,11 @@
           "origin": "https://selvage.patchworklabs.org",
           "search": "/admin/search.json",
           "icon": "message-circle",
-          "what": "Slack: members, shushes, bans, cases"
+          "what": "Slack: members, shushes, bans, cases",
+          "hue": "violet",
+          "prefixes": [
+            "cnsls"
+          ]
         }
       ]
     },
@@ -53,35 +107,89 @@
           "name": "Weave",
           "origin": "https://weave-staging.patchworklabs.org",
           "search": "/admin/search.json",
-          "icon": "fingerprint"
+          "icon": "fingerprint",
+          "hue": "grape",
+          "prefixes": [
+            "usr",
+            "grp",
+            "app",
+            "eml",
+            "ses",
+            "usess",
+            "srvc",
+            "skey",
+            "sku",
+            "swh",
+            "addr",
+            "aag",
+            "arole",
+            "aras",
+            "imp",
+            "laud",
+            "mlink",
+            "gmem",
+            "cnslw",
+            "whkdlr"
+          ],
+          "idPatterns": [
+            "PWL[A-Za-z0-9]{9,10}"
+          ]
         },
         {
           "key": "krater",
           "name": "Krater",
           "origin": "https://krater-staging.patchworklabs.org",
           "search": "/search.json",
-          "icon": "telescope"
+          "icon": "telescope",
+          "hue": "sky",
+          "prefixes": [
+            "cnslk"
+          ],
+          "idPatterns": [
+            "PTN-[0-9]{4}"
+          ]
         },
         {
           "key": "quilt",
           "name": "Quilt",
           "origin": "https://quilt-staging.patchworklabs.org",
           "search": "/search.json",
-          "icon": "wallet"
+          "icon": "wallet",
+          "hue": "teal",
+          "prefixes": [
+            "tup",
+            "cnslq"
+          ],
+          "idPatterns": [
+            "QLT-[0-9]+-[A-Za-z0-9]{6,}"
+          ]
         },
         {
           "key": "stash",
           "name": "Stash",
           "origin": "https://stash-staging.patchworklabs.org",
           "search": "/search.json",
-          "icon": "archive"
+          "icon": "archive",
+          "hue": "orchid",
+          "prefixes": [
+            "arc",
+            "art",
+            "aud",
+            "cap",
+            "fol",
+            "cnslt"
+          ]
         },
         {
           "key": "selvage",
           "name": "Selvage",
           "origin": "https://selvage-staging.patchworklabs.org",
           "search": "/admin/search.json",
-          "icon": "message-circle"
+          "icon": "message-circle",
+          "hue": "violet",
+          "prefixes": [
+            "cnsls"
+          ]
         }
       ]
     },
@@ -93,35 +201,89 @@
           "name": "Weave",
           "origin": "http://localhost:3000",
           "search": "/admin/search.json",
-          "icon": "fingerprint"
+          "icon": "fingerprint",
+          "hue": "grape",
+          "prefixes": [
+            "usr",
+            "grp",
+            "app",
+            "eml",
+            "ses",
+            "usess",
+            "srvc",
+            "skey",
+            "sku",
+            "swh",
+            "addr",
+            "aag",
+            "arole",
+            "aras",
+            "imp",
+            "laud",
+            "mlink",
+            "gmem",
+            "cnslw",
+            "whkdlr"
+          ],
+          "idPatterns": [
+            "PWL[A-Za-z0-9]{9,10}"
+          ]
         },
         {
           "key": "krater",
           "name": "Krater",
           "origin": "http://localhost:8000",
           "search": "/search.json",
-          "icon": "telescope"
+          "icon": "telescope",
+          "hue": "sky",
+          "prefixes": [
+            "cnslk"
+          ],
+          "idPatterns": [
+            "PTN-[0-9]{4}"
+          ]
         },
         {
           "key": "quilt",
           "name": "Quilt",
           "origin": "http://localhost:3002",
           "search": "/search.json",
-          "icon": "wallet"
+          "icon": "wallet",
+          "hue": "teal",
+          "prefixes": [
+            "tup",
+            "cnslq"
+          ],
+          "idPatterns": [
+            "QLT-[0-9]+-[A-Za-z0-9]{6,}"
+          ]
         },
         {
           "key": "stash",
           "name": "Stash",
           "origin": "http://localhost:3003",
           "search": "/search.json",
-          "icon": "archive"
+          "icon": "archive",
+          "hue": "orchid",
+          "prefixes": [
+            "arc",
+            "art",
+            "aud",
+            "cap",
+            "fol",
+            "cnslt"
+          ]
         },
         {
           "key": "selvage",
           "name": "Selvage",
           "origin": "http://localhost:3004",
           "search": "/admin/search.json",
-          "icon": "message-circle"
+          "icon": "message-circle",
+          "hue": "violet",
+          "prefixes": [
+            "cnsls"
+          ]
         }
       ]
     }

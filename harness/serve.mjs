@@ -45,7 +45,8 @@ const SESSIONS = {
 const TYPES = { user: "Users", group: "Groups" };
 
 const send = (response, status, type, body, headers = {}) => {
-  response.writeHead(status, { "content-type": type, ...headers });
+  // Never cache: the harness exists to see the file you just edited.
+  response.writeHead(status, { "content-type": type, "cache-control": "no-store", ...headers });
   response.end(body);
 };
 
@@ -147,6 +148,20 @@ const weave = createServer(async (request, response) => {
     });
   }
 
+  // Where a pasted public id lands. Each app answers for its own prefixes.
+  if (url.pathname.startsWith("/id/")) {
+    const id = decodeURIComponent(url.pathname.slice(4));
+    const person = PEOPLE.find((candidate) => candidate.pid.toLowerCase() === id.toLowerCase());
+    if (person) {
+      return send(response, 302, "text/plain", "", { location: person.path });
+    }
+    return send(response, 404, "text/html", page("Weave", `
+      <h1>No record with that id</h1>
+      <p class="muted">${id}</p>
+      <p class="landed">The command bar knew the prefix was Weave's, and Weave decided the rest.</p>
+    `));
+  }
+
   // Any admin user page, so a result that opens really lands somewhere.
   if (url.pathname.startsWith("/admin/users/")) {
     const person = PEOPLE.find((candidate) => candidate.path === url.pathname);
@@ -230,6 +245,14 @@ const TOKENS = `
     --radius-card: 14px;
     --radius-control: 10px;
     --shadow-overlay: 0 24px 60px -20px light-dark(rgb(42 32 80 / .45), rgb(0 0 0 / .7)), 0 2px 6px rgb(0 0 0 / .1);
+    --color-grape: light-dark(#6c3ec1, #a988e9);
+    --color-grape-soft: light-dark(#ebe3f9, #322557);
+    --color-violet: light-dark(#9b7fd4, #b8a1e4);
+    --color-orchid: light-dark(#a44fc8, #cd8ce6);
+    --color-sky: light-dark(#2f7cd6, #74a9eb);
+    --color-sky-soft: light-dark(#dfebfa, #1d2c49);
+    --color-teal: light-dark(#2aa187, #4fc4a9);
+    --color-teal-soft: light-dark(#daf1ea, #163a32);
     --duration-base: 180ms;
     --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
     font-family: system-ui, sans-serif;
@@ -254,7 +277,7 @@ const kraterHome = ({ dead = false, slow = false } = {}) => `<!DOCTYPE html>
   <meta charset="utf-8">
   <title>Krater</title>
   <style>${TOKENS}
-    :root { --cmdk-accent: light-dark(#0d7d78, #4fd1c9); --cmdk-accent-soft: light-dark(#dff5f3, #0e2b2a); }
+    :root { --cmdk-accent: var(--color-sky); --cmdk-accent-soft: var(--color-sky-soft); }
   </style>
   <link rel="stylesheet" href="/needle.css">
   <script type="module" src="/needle.js"></script>
@@ -263,19 +286,25 @@ const kraterHome = ({ dead = false, slow = false } = {}) => `<!DOCTYPE html>
   <h1>Krater</h1>
   <p class="muted">The Ganymede portal. It knows its projects. It does not know the people.</p>
   <p>
-    <button type="button" class="cmdk-trigger" data-command-bar-trigger>
+    <button type="button" class="cmdk-trigger" data-command-bar-trigger aria-label="Search or jump to a page">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
       <span class="cmdk-trigger-label">Search or jump to…</span><span class="kbd">⌘K</span>
     </button>
   </p>
-  <p class="muted">Try <strong>ada</strong>. The people come from Weave, and Enter opens Weave in a new tab.</p>
+  <p class="muted">Try <strong>ada</strong>: the people come from Weave, and Enter opens Weave in a new tab.<br>
+     Try <strong>PWL5A1B2C3D4</strong>: a pasted id names its own app, with nothing to ask.</p>
 
+  <!-- Selvage's idPatterns entry is deliberately malformed. It is the check
+       that one bad pattern in the registry costs that app its id shapes and
+       leaves the rest of the bar working. Do not "fix" it. -->
   <pw-command-bar local-search="/search.json" app-name="Krater">
     <script type="application/json" data-command-bar-registry>
-      { "apps": [ { "key": "weave", "name": "Weave", "origin": "${WEAVE}", "search": "/admin/search.json${slow ? "?slow=1" : ""}" }, { "key": "selvage", "name": "Selvage", "origin": "${SELVAGE}" }${dead ? ', { "key": "quilt", "name": "Quilt", "origin": "http://localhost:4399", "search": "/search.json" }' : ""} ] }
+      { "apps": [ { "key": "krater", "name": "Krater", "origin": "${KRATER}", "hue": "sky", "prefixes": ["cnslk"], "idPatterns": ["PTN-[0-9]{4}"] }, { "key": "weave", "name": "Weave", "origin": "${WEAVE}", "search": "/admin/search.json${slow ? "?slow=1" : ""}", "hue": "grape", "prefixes": ["usr","grp"], "idPatterns": ["PWL[A-Za-z0-9]{9,10}"] }, { "key": "selvage", "name": "Selvage", "origin": "${SELVAGE}", "hue": "violet", "prefixes": ["cnsls"], "idPatterns": ["(][bad"] }${dead ? ', { "key": "quilt", "name": "Quilt", "origin": "http://localhost:4399", "search": "/search.json", "hue": "teal", "prefixes": ["tup"] }' : ""} ] }
     </script>
 
     <dialog class="cmdk" data-command-bar-dialog closedby="any" aria-label="Search and commands">
       <div class="cmdk-input-row">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
         <input type="text" class="cmdk-input" placeholder="Search Krater and Patchwork…" autocomplete="off" spellcheck="false"
                id="command_bar_input" aria-label="Search or jump to"
                role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls="command_bar_list"

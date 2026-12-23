@@ -138,6 +138,31 @@ end
 `allow_credentials=True`. Do not use `allow_origin_regex` for this, and never
 `["*"]`.
 
+## The id route
+
+An app that owns public ids serves one more route:
+
+```
+GET /id/<public-id>
+```
+
+This is a **top-level navigation**, not a fetch, so it does not need CORS and
+it may redirect freely.
+
+| The case | What the app does |
+|---|---|
+| the id exists and the person may see it | redirect to the record |
+| the id exists and the person may not | the app's usual refusal page, 403 or 404, whichever it already uses |
+| the id is unknown or malformed | 404, with a page that says the id was not found |
+| nobody is signed in | redirect to sign-in, and return here afterwards |
+
+The last row is the difference from `search.json`, where a redirect is a bug.
+Here a redirect to sign-in is correct, because the browser follows it in a tab
+the person is looking at.
+
+The bar never checks whether an id exists before it offers the row. It knows
+only which app owns the shape, and it says so in the hint: "`usr_` is Weave".
+
 ## The registry
 
 `registry/apps.json` holds one list per environment. The app's **server** picks
@@ -151,6 +176,29 @@ the environment and writes the matching list into the page:
 
 The browser never chooses its own peers. The registry is both the list of apps
 to ask and the allowlist of origins a result may point at.
+
+### The fields
+
+| Field | Required | What it is |
+|---|---|---|
+| `key` | yes | The app's name in `internal-docs/names.md`. |
+| `name` | yes | What a person reads in a section heading. |
+| `origin` | yes | Scheme, host and port. Both the CORS allowlist and the link allowlist. |
+| `search` | no | The path of the search endpoint. An app without one is never asked, but may still be opened. |
+| `hue` | no | A colour **token name** from `internal-docs/design/tokens.md`, such as `grape`. Not a colour value: each app resolves the token to its own value, so the bar stays inside the app's palette. |
+| `prefixes` | no | The encoded-id prefixes this app owns. Matched only before an underscore. |
+| `idPatterns` | no | The app's id shapes that are not encoded ids, as anchored patterns, matched without case. |
+
+An `idPatterns` entry is a regular expression, so it is code in a data file.
+The bar anchors it, caps it at 120 characters, and compiles each one on its own
+inside a `try`, so a typo costs that app its id shapes and nothing else. This is
+safe only because the registry is written by the app's own server from a file in
+this repo, the same trusted path as the origin allowlist. **Never build a
+registry from anything a person submits.**
+
+`prefixes` and `idPatterns` are a hand copy of
+`internal-docs/encoded-id-prefixes.md`. Add a prefix there first, in the pull
+request that takes it, then here.
 
 ## The element
 

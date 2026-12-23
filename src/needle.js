@@ -64,8 +64,21 @@ export class CommandBar extends HTMLElement {
     }
 
     this.#recent = this.#loadRecent();
+
+    // Reading the registry must never take the bar down with it. Whatever is
+    // wrong in it, the static commands in the page still work, and an app
+    // keeps its ⌘K. Without this guard a single bad entry throws inside
+    // connectedCallback, the listeners below are never added, and the bar is
+    // silently dead: no error the person can see, and nothing happens when
+    // they type.
     this.#apps = [];
-    this.#sources = this.#readSources();
+    try {
+      this.#sources = this.#readSources();
+    } catch (error) {
+      console.warn("pw-command-bar: the registry could not be read; this app only.", error);
+      this.#sources = [];
+      this.#apps = [];
+    }
     this.#peers = this.#sources.filter((source) => source.kind === "peer");
 
     window.addEventListener("keydown", this.#onKeydown);
@@ -100,17 +113,21 @@ export class CommandBar extends HTMLElement {
   // send anybody to an unrelated site (see #safeUrl).
   #readSources() {
     const sources = [];
+    const localName = this.getAttribute("app-name");
 
     const localPath = this.getAttribute("local-search");
-    if (localPath) {
-      sources.push({
-        kind: "local",
-        key: "local",
-        name: this.getAttribute("app-name") || "This app",
-        origin: window.location.origin,
-        url: new URL(localPath, window.location.origin)
-      });
-    }
+    const localSource = localPath
+      ? {
+          kind: "local",
+          key: "local",
+          name: localName || "This app",
+          origin: window.location.origin,
+          url: new URL(localPath, window.location.origin),
+          // Filled in below from this app's own registry entry, if it has one.
+          hue: this.#hueOf(this.getAttribute("app-hue"))
+        }
+      : null;
+    if (localSource) sources.push(localSource);
 
     const raw = this.querySelector("[data-command-bar-registry]")?.textContent;
     if (!raw) return sources;
@@ -137,7 +154,18 @@ export class CommandBar extends HTMLElement {
       // call it by. An app with no `search` is one of those and nothing more:
       // it is never asked. That covers an app that has no search endpoint yet,
       // and one that cannot host a bar but is still worth opening.
-      this.#apps.push({ key: app.key, name: app.name || app.key, origin });
+      this.#apps.push({
+        key: app.key,
+        name: app.name || app.key,
+        origin,
+        hue: this.#hueOf(app.hue),
+        // The public id prefixes this app owns. A prefix belongs to one model
+        // in one app (internal-docs/encoded-id-prefixes.md), so a pasted id
+        // names its app with no need to ask anybody.
+        prefixes: Array.isArray(app.prefixes) ? app.prefixes : [],
+        // The id shapes that are not encoded ids, as anchored patterns.
+        idPatterns: this.#patternsOf(app.idPatterns)
+      });
 
       if (!app.search) continue;
       // This app's own rows come from `local`, so it is not also a peer.
@@ -155,10 +183,41 @@ export class CommandBar extends HTMLElement {
         name: app.name || app.key,
         origin,
         url,
-        icon: app.icon
+        icon: app.icon,
+        hue: this.#hueOf(app.hue)
       });
     }
+
+    // A registry that names this app gives it its own patch, so the app you
+    // are in is one patch among the others rather than the odd grey one.
+    if (localSource && !localSource.hue) {
+      localSource.hue =
+        this.#apps.find((candidate) => candidate.origin === window.location.origin)?.hue || null;
+    }
     return sources;
+  }
+
+  // A hue is a token name such as "grape", and nothing else: it goes into a
+  // style property, so anything that is not a plain name is dropped.
+  #hueOf(value) {
+    return /^[a-z][a-z-]*$/.test(value || "") ? value : null;
+  }
+
+  /* A bad pattern in the registry must cost one app its id shapes, not the
+   * whole bar, so each is compiled on its own. The length cap keeps a typo
+   * from becoming a pattern that takes a long time to run on every keystroke. */
+  #patternsOf(value) {
+    if (!Array.isArray(value)) return [];
+    const compiled = [];
+    for (const source of value) {
+      if (typeof source !== "string" || source.length > 120) continue;
+      try {
+        compiled.push(new RegExp(`^(?:${source})$`, "i"));
+      } catch {
+        // A pattern that does not compile is simply not offered.
+      }
+    }
+    return compiled;
   }
 
   // ── Opening and closing ───────────────────────────────────────────────
@@ -324,6 +383,63 @@ export class CommandBar extends HTMLElement {
 
   // ── Asking every source at once ───────────────────────────────────────
 
+  // A pasted public id names its own app. `usr_k5qx9z` is Weave's and nobody
+  // else's, because a prefix belongs to one model in one app
+  // (internal-docs/encoded-id-prefixes.md). So the bar can say where it goes
+  // without asking any app, and it says so straight away, above the search
+  // results that are still arriving.
+  //
+  // It does not claim the record exists. The app that owns it decides that,
+  // and says so on the page that opens.
+  #idRow(query) {
+    const owner = this.#idOwner(query);
+    if (!owner) return null;
+
+    const { app, hint } = owner;
+    return {
+      type: "public-id",
+      label: `Open ${query} in ${app.name}`,
+      hint,
+      href: `${app.origin}/id/${encodeURIComponent(query)}`,
+      source: { kind: "id", key: app.key, name: app.name, origin: app.origin, hue: app.hue },
+      away: app.origin !== window.location.origin,
+      opensName: app.name,
+      opensHue: app.hue
+    };
+  }
+
+  /* Which app owns a pasted id, by the two id shapes the company uses.
+   *
+   * An encoded id is `prefix_body`, and the underscore is part of the rule:
+   * "The `_` is the separator between the prefix and the id"
+   * (internal-docs/encoded-id-prefixes.md). Matching without it would read
+   * `session` as the prefix `ses`, `capture` as `cap` and `appears` as `app`,
+   * all three of which are live prefixes, so ordinary words would be offered
+   * as ids. The separator is what makes the test safe.
+   *
+   * The other shapes (Weave's `PWL…`, Krater's `PTN-…`, Quilt's `QLT-…`) are
+   * not encoded ids and have no prefix to take. Each app names its own in the
+   * registry as an anchored pattern. The registry is written by the app's
+   * server from a file in this repo, the same trusted path as the origin
+   * allowlist, so a pattern from it is compiled, not treated as hostile. */
+  #idOwner(query) {
+    const encoded = query.match(/^([A-Za-z]{2,6})_([A-Za-z0-9]{4,})$/);
+    if (encoded) {
+      const prefix = encoded[1].toLowerCase();
+      const app = this.#apps.find((candidate) =>
+        candidate.prefixes.some((owned) => owned.toLowerCase() === prefix)
+      );
+      return app ? { app, hint: `${prefix}_ is ${app.name}` } : null;
+    }
+
+    for (const app of this.#apps) {
+      for (const pattern of app.idPatterns) {
+        if (pattern.test(query)) return { app, hint: `a ${app.name} id` };
+      }
+    }
+    return null;
+  }
+
   async #search(query) {
     this.#controller = new AbortController();
     const signal = this.#controller.signal;
@@ -428,7 +544,8 @@ export class CommandBar extends HTMLElement {
       // A new tab is about leaving this page, so it follows the origin of the
       // row, not which app answered.
       away: origin !== window.location.origin,
-      opensName: opens?.name || new URL(href).host
+      opensName: opens?.name || new URL(href).host,
+      opensHue: opens?.hue || null
     };
   }
 
@@ -469,6 +586,11 @@ export class CommandBar extends HTMLElement {
     const held = this.#moved ? this.#visibleItems()[this.#selected]?.dataset.href : null;
 
     this.#resultsPane.replaceChildren();
+
+    // A pasted id goes on top. It is the most exact thing a person can type,
+    // and it is known at once, with nothing to wait for.
+    const id = this.#idRow(query);
+    if (id) this.#resultsPane.append(this.#section(id.source, id.type, [id]));
 
     // This app first, then peers in registry order, so the rows do not jump
     // around as each app answers.
@@ -527,12 +649,39 @@ export class CommandBar extends HTMLElement {
   #section(source, type, rows) {
     const section = document.createElement("div");
     section.className = "cmdk-section";
-    // A peer's rows always say which app they came from; rows from this app do
-    // not, because the person is looking at it.
-    const label = source.kind === "peer" ? `${source.name} · ${this.#typeTitle(type)}` : this.#typeTitle(type);
-    section.append(this.#sectionTitle(label));
+
+    // A group is named for where its rows go, not for who answered. Usually
+    // those are the same app. They are not when one app serves a row that
+    // another owns: Weave offers "Open this person in Selvage". Such a group
+    // belongs under Selvage, with Selvage's patch, because the person is
+    // choosing a destination. Who answered is still said, after "via".
+    const opens = rows[0]?.opensName;
+    const hue = rows[0]?.opensHue;
+    const foreign = opens && rows.every((row) => row.opensName === opens) && opens !== source.name;
+
+    this.#paint(section, foreign ? hue : source.hue);
+
+    let label = this.#typeTitle(type);
+    if (foreign) {
+      // An app whose rows are typed after itself ("selvage") would read
+      // "Selvage · Selvage", so the type gives way to the name.
+      const same = label.toLowerCase() === opens.toLowerCase();
+      label = same ? `${opens} · via ${source.name}` : `${opens} · ${label} · via ${source.name}`;
+    } else if (source.kind === "peer" || source.kind === "id") {
+      // Rows from this app say nothing: the person is looking at it already.
+      label = `${source.name} · ${label}`;
+    }
+
+    section.append(this.#sectionTitle(label, { patch: true }));
     for (const row of rows) section.append(this.#row(row));
     return section;
+  }
+
+  // Every app is a patch of one colour, named by a token so it follows the
+  // light and dark values the host app already sets. This is the one thing the
+  // bar draws that the apps do not: which cloth a row is cut from.
+  #paint(element, hue) {
+    if (hue) element.style.setProperty("--cmdk-patch", `var(--color-${hue})`);
   }
 
   #typeTitle(type) {
@@ -541,10 +690,19 @@ export class CommandBar extends HTMLElement {
     return type.charAt(0).toUpperCase() + type.slice(1).replace(/[_-]/g, " ");
   }
 
-  #sectionTitle(text) {
+  #sectionTitle(text, { patch = false } = {}) {
     const title = document.createElement("div");
     title.className = "cmdk-section-title";
-    title.textContent = text;
+    if (patch) {
+      // Decoration only: the heading already says the app's name in words.
+      const swatch = document.createElement("span");
+      swatch.className = "cmdk-patch";
+      swatch.setAttribute("aria-hidden", "true");
+      title.append(swatch);
+    }
+    const label = document.createElement("span");
+    label.textContent = text;
+    title.append(label);
     return title;
   }
 
@@ -566,12 +724,10 @@ export class CommandBar extends HTMLElement {
     if (hint) hint.textContent = row.hint;
     if (row.away) {
       item.classList.add("cmdk-item--peer");
+      this.#paint(item, row.opensHue);
       // Tell everybody, not just the sighted, that this one leaves the app,
-      // and which app it opens.
-      const away = document.createElement("span");
-      away.className = "cmdk-item-away";
-      away.textContent = `opens ${row.opensName}`;
-      item.append(away);
+      // and which app it opens. The arrow is decoration on top of the words.
+      item.append(this.#awayMark(row.opensName));
     }
     return item;
   }
@@ -597,9 +753,10 @@ export class CommandBar extends HTMLElement {
   #notice(source, reason) {
     const section = document.createElement("div");
     section.className = "cmdk-section";
+    this.#paint(section, source.hue);
     // Its own heading, or it reads as one more row of whichever app happens to
     // be drawn above it.
-    section.append(this.#sectionTitle(source.name));
+    section.append(this.#sectionTitle(source.name, { patch: true }));
 
     if (reason === "signed-out") {
       const item = this.#plainRow();
@@ -610,10 +767,7 @@ export class CommandBar extends HTMLElement {
       item.querySelector("[data-hint]").textContent = new URL(source.origin).host;
       // This row certainly leaves the app, so it carries the same mark as any
       // other row that does.
-      const away = document.createElement("span");
-      away.className = "cmdk-item-away";
-      away.textContent = `opens ${source.name}`;
-      item.append(away);
+      item.append(this.#awayMark(source.name));
       section.append(item);
     } else {
       const note = document.createElement("p");
@@ -769,9 +923,32 @@ export class CommandBar extends HTMLElement {
     item.dataset.href = url.href;
     item.dataset.newTab = String(away);
     item.querySelector("[data-label]").textContent = entry.label;
-    item.querySelector("[data-hint]").textContent = away ? source.name : entry.hint || "";
-    if (away) item.classList.add("cmdk-item--peer");
+    // The away mark already names the app, so the hint must not name it too,
+    // or the row reads "Weave … opens Weave".
+    item.querySelector("[data-hint]").textContent = entry.hint || "";
+    if (away) {
+      item.classList.add("cmdk-item--peer");
+      item.append(this.#awayMark(source.name));
+      // Nothing above a recent row names its app, so the row carries the
+      // app's own colour rather than the grey fallback.
+      this.#paint(item, source.hue);
+    }
     return item;
+  }
+
+  /* Every row that leaves this app ends with the same mark: an arrow in the
+   * colour of the app it opens, and the words that say which app that is. The
+   * colour is the quick read; the words are what a person who cannot see the
+   * colour reads instead. */
+  #awayMark(name) {
+    const away = document.createElement("span");
+    away.className = "cmdk-item-away";
+    const arrow = document.createElement("span");
+    arrow.className = "cmdk-item-arrow";
+    arrow.setAttribute("aria-hidden", "true");
+    arrow.textContent = "↗";
+    away.append(arrow, document.createTextNode(`opens ${name}`));
+    return away;
   }
 }
 
