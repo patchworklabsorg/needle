@@ -229,7 +229,9 @@ const krater = createServer(async (request, response) => {
     slow: url.searchParams.has("slow"),
     // ?person=<anything> stands in for a second person at this browser, to show
     // that the recent picks of the first one are gone after a sign out.
-    person: url.searchParams.get("person") || "ada"
+    // Written into the page's markup, so only a plain word is taken: the harness
+    // listens on every interface, and a link is all it takes to reach it.
+    person: (url.searchParams.get("person") || "ada").match(/^[A-Za-z0-9_-]{1,64}$/)?.[0] || "ada"
   }));
 });
 
@@ -272,18 +274,27 @@ const page = (app, body) => `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>${app}</title><style>${TOKENS}</style></head>
 <body>${body}</body></html>`;
 
-// Krater's lead patch is its own: this one sets --cmdk-accent to a teal, so the
-// bar wears Krater and not Weave's grape.
+// --cmdk-accent is the app's own accent, the one its buttons and links use. It
+// is not the hue the registry gives the app: that hue is the label a peer puts
+// on this app's section. Krater's accent is grape and its hue is sky, and the
+// real app is the same way round.
 const kraterHome = ({ dead = false, slow = false, person = "ada" } = {}) => `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <title>Krater</title>
   <style>${TOKENS}
-    :root { --cmdk-accent: var(--color-sky); --cmdk-accent-soft: var(--color-sky-soft); }
+    :root { --cmdk-accent: var(--color-grape); --cmdk-accent-soft: var(--color-grape-soft); }
   </style>
   <link rel="stylesheet" href="/needle.css">
   <script type="module" src="/needle.js"></script>
+  <script type="module">
+    // What an app does with its own command rows. Sign out here is a reload as
+    // nobody, which is the harness's version of "the signed-out page has no bar".
+    document.addEventListener("command-bar:command", (event) => {
+      if (event.detail.command === "signout") location.href = "/?person=nobody";
+    });
+  </script>
 </head>
 <body>
   <h1>Krater</h1>
@@ -321,6 +332,15 @@ const kraterHome = ({ dead = false, slow = false, person = "ada" } = {}) => `<!D
             <div class="cmdk-section-title">Pages</div>
             <button type="button" class="cmdk-item" role="option" data-href="/" data-keywords="start dashboard">
               <span class="cmdk-item-label">Home</span>
+            </button>
+          </div>
+          <div class="cmdk-section">
+            <div class="cmdk-section-title">Account</div>
+            <!-- A command row is the app's business: the bar fires an event and
+                 does nothing else, except that sign out also drops the recent
+                 picks, so nothing of this person is left for the next one. -->
+            <button type="button" class="cmdk-item" role="option" data-command="signout" data-keywords="log out leave">
+              <span class="cmdk-item-label">Sign out</span>
             </button>
           </div>
         </div>

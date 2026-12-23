@@ -64,6 +64,12 @@ export class CommandBar extends HTMLElement {
     }
 
     this.#recent = this.#loadRecent();
+    if (!this.#personKey()) {
+      console.warn(
+        "pw-command-bar: no `person` attribute, so recent picks are not kept. " +
+          "Set it to a value that is stable for the signed-in person (see docs/PROTOCOL.md)."
+      );
+    }
 
     // Reading the registry must never take the bar down with it. Whatever is
     // wrong in it, the static commands in the page still work, and an app
@@ -238,6 +244,9 @@ export class CommandBar extends HTMLElement {
 
   open() {
     if (this.#dialog.open) return;
+    // A tab that stayed open across a sign out still holds the last person's
+    // picks. Read the owner again, every time, before any of them is drawn.
+    this.#dropRecentIfNotOurs();
     // showModal gives the inert page, the focus containment, the top layer and
     // Esc for free. Never add role="dialog", aria-modal or a focus trap.
     this.#dialog.showModal();
@@ -837,6 +846,11 @@ export class CommandBar extends HTMLElement {
     this.close();
 
     if (command) {
+      // Signing out leaves nothing of this person's behind. The signed-out page
+      // has no bar, so without this the labels, emails and ids sit in storage
+      // until somebody else signs in at this browser. An app that signs out by
+      // another route of its own calls forgetRecent() there.
+      if (command === "signout") this.#forgetRecent();
       // An app's own commands (theme, sign out) stay the app's business.
       this.dispatchEvent(
         new CustomEvent("command-bar:command", { detail: { command }, bubbles: true })
@@ -894,6 +908,22 @@ export class CommandBar extends HTMLElement {
     return (this.getAttribute("person") || "").trim();
   }
 
+  // Who the stored copy belongs to, or "" when there is none. An array is the
+  // shape an older release wrote, with no owner, so it belongs to somebody
+  // this bar cannot name.
+  #storedOwner() {
+    let stored;
+    try {
+      stored = JSON.parse(localStorage.getItem(RECENT_KEY) || "null");
+    } catch {
+      return "";
+    }
+    if (!stored || typeof stored !== "object" || Array.isArray(stored)) return "";
+    return typeof stored.who === "string" ? stored.who : "";
+  }
+
+  // Drop the list here and the copy in this browser. Sign out does this: it
+  // must leave nothing of the person behind, not even an empty marker.
   #forgetRecent() {
     this.#recent = [];
     try {
@@ -903,43 +933,93 @@ export class CommandBar extends HTMLElement {
     }
   }
 
-  #loadRecent() {
-    const person = this.#personKey();
-    if (!person) {
-      // An app that names nobody gets no stored picks, in either direction.
-      // A copy left by an older release belongs to somebody unknown: drop it.
-      this.#forgetRecent();
-      return [];
+  // Take the key for `person`, with no picks in it yet. Whatever the last
+  // person left is gone with this write, and the marker stays, which is what a
+  // tab that is behind reads to find out that it is behind.
+  #claimRecent(person) {
+    try {
+      localStorage.setItem(RECENT_KEY, JSON.stringify({ who: person, items: [] }));
+    } catch {
+      /* a private window refuses to store; then nothing is stored at all */
     }
+  }
+
+  // Whether this page may read and write the stored picks. Every open asks
+  // again, because a tab that stayed open across a sign out still holds the
+  // last person's list: without this, person B presses the key in that tab and
+  // reads person A's labels and hints.
+  #checkRecentOwner() {
+    const person = this.#personKey();
+    const owner = this.#storedOwner();
+    if (person && owner === person) return true;
+    this.#recent = [];
+    // This page names nobody, so it keeps nothing and leaves nothing.
+    if (!person) {
+      this.#forgetRecent();
+      return false;
+    }
+    // Somebody else's copy, or none yet. Either way this person takes the key,
+    // which both removes what was there and tells the tab behind to clear.
+    this.#claimRecent(person);
+    return false;
+  }
+
+  // Clear the list this page holds when the browser says it is not this
+  // person's: either the page names nobody, or a tab ahead of this one took the
+  // key. An owner of "" means nothing is stored, which is also what a browser
+  // that refuses to store looks like, so the list is left alone for it.
+  #dropRecentIfNotOurs() {
+    const person = this.#personKey();
+    const owner = this.#storedOwner();
+    if (!person || (owner && owner !== person)) this.#recent = [];
+  }
+
+  #loadRecent() {
+    if (!this.#checkRecentOwner()) return [];
     let stored;
     try {
       stored = JSON.parse(localStorage.getItem(RECENT_KEY) || "null");
     } catch {
-      this.#forgetRecent();
       return [];
     }
-    // `who` is checked before a single label is read. An array is the shape an
-    // older release wrote, with no owner, so it is somebody unknown's.
-    if (!stored || typeof stored !== "object" || Array.isArray(stored) || stored.who !== person) {
-      this.#forgetRecent();
-      return [];
-    }
-    if (!Array.isArray(stored.items)) return [];
+    if (!stored || !Array.isArray(stored.items)) return [];
     return stored.items
       .filter((entry) => entry && typeof entry.href === "string" && typeof entry.label === "string")
       .slice(0, RECENT_MAX);
   }
 
   #remember(href, label, hint) {
+    const person = this.#personKey();
+    // A page that names nobody keeps nothing. A page whose person is not the
+    // one the stored copy belongs to must not write over it: the other tab is
+    // ahead of this one, and its person is signed in now.
+    if (!person) {
+      this.#recent = [];
+      return;
+    }
+    // The tab ahead of this one took the key: its person is the one signed in
+    // now, so this pick is not written and this list is dropped. An owner of ""
+    // is a browser that stores nothing, and the picks stay in this page only.
+    const owner = this.#storedOwner();
+    if (owner && owner !== person) {
+      this.#recent = [];
+      return;
+    }
     const entry = { href, label: label || href, hint: hint || "" };
     this.#recent = [entry, ...this.#recent.filter((old) => old.href !== href)].slice(0, RECENT_MAX);
-    const person = this.#personKey();
-    if (!person) return;
     try {
       localStorage.setItem(RECENT_KEY, JSON.stringify({ who: person, items: this.#recent }));
     } catch {
       /* a private window refuses to store; the bar still works */
     }
+  }
+
+  /** Drop the recent picks, here and in this browser. An app calls this when
+   * the person signs out by any route of its own, so nothing of theirs is left
+   * for the next person at this browser. The bar also calls it for its own
+   * sign out row. */
+  forgetRecent() {
+    this.#forgetRecent();
   }
 
   #rowFor(entry) {

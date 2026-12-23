@@ -71,8 +71,17 @@ check.
    paste all stay as they are. The changes are:
    - wrap it in `<pw-command-bar>`
    - rename the Stimulus targets to the `data-command-bar-*` attributes
-   - add the registry `<script type="application/json">`
-   - move `theme` and `signout` onto the `command-bar:command` event
+   - add the registry `<script type="application/json">`, with `search` left out
+     of **this app's own** entry (see PROTOCOL.md, "The element": with it the bar
+     asks itself as a peer at any origin that is not the registry's)
+   - set `person` to a value that is stable for the signed-in person, or the bar
+     keeps no recent picks and says so once in the console. Weave's `p_id`
+     digested is one. Recent picks are in "Keep these" below, so an app that
+     leaves this out loses them.
+   - move `theme` and `signout` onto the `command-bar:command` event. The bar
+     drops the recent picks for its own sign out row. Call `forgetRecent()` on
+     the element from any other way the app signs a person out, such as the top
+     bar's button, so nothing of theirs is left for the next person here.
 
 4. Add the CORS concern to the search controller, and make sure it runs
    **before** the authentication filters. A 401 that arrives without the CORS

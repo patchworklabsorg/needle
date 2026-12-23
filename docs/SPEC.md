@@ -189,14 +189,16 @@ The bar is light DOM, not shadow DOM. The design guide says token names are the
 same in every app and each app sets its own values, so the bar must inherit the
 app it is in. A shadow root would cut it off from those tokens.
 
-Each app sets two tokens next to its own, pointing at its lead patch:
+Each app sets two tokens next to its own, pointing at its own accent, the one its
+buttons and links already use. This is not the `hue` the registry gives the app,
+which is the label a peer puts on the app's section:
 
 ```css
 :root { --cmdk-accent: var(--color-teal); --cmdk-accent-soft: var(--color-teal-soft); }
 ```
 
 Without them the bar falls back to ink. That is deliberate: a new app gets a
-usable bar before it has chosen a lead patch, and never borrows Weave's grape by
+usable bar before it has chosen an accent, and never borrows Weave's grape by
 accident.
 
 A row that leaves the app says so in words, "opens Weave", and carries a dashed
