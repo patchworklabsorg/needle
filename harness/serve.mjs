@@ -108,21 +108,24 @@ const weave = createServer(async (request, response) => {
     const query = (url.searchParams.get("q") || "").trim().toLowerCase();
     if (query.length < 2) return send(response, 200, "application/json", "[]", cors);
 
-    const rows = PEOPLE.filter(
+    const found = PEOPLE.filter(
       (person) =>
         person.name.toLowerCase().includes(query) ||
         person.email.toLowerCase().includes(query) ||
         person.pid.toLowerCase() === query
-    ).map((person) => ({
-      type: "user",
-      label: person.name,
-      hint: `${person.email} · ${person.pid}`,
-      path: person.path
-    }));
+    );
+
+    const rows = found.flatMap((person) => [
+      { type: "user", label: person.name, hint: `${person.email} · ${person.pid}`, path: person.path },
+      // Weave does this today with SelvageLink: a row it serves that opens a
+      // THIRD app. The bar must keep it, name that app, and open a new tab.
+      { type: "selvage", label: `Open ${person.name} in Selvage`, hint: person.pid,
+        path: `${KRATER}/moderation/${person.pid}` }
+    ]);
 
     // A slow app must not hold up the bar: ?slow=1 proves the peer deadline.
     if (url.searchParams.get("slow")) {
-      await new Promise((resolve) => setTimeout(resolve, 5000));
+      await new Promise((resolve) => setTimeout(resolve, 1600));
     }
     return send(response, 200, "application/json", JSON.stringify(rows), cors);
   }
@@ -204,7 +207,10 @@ const krater = createServer(async (request, response) => {
 
   // ?dead=1 adds a peer with nothing listening on it, to show that one app
   // being down costs only its own rows.
-  send(response, 200, "text/html", kraterHome({ dead: url.searchParams.has("dead") }));
+  send(response, 200, "text/html", kraterHome({
+    dead: url.searchParams.has("dead"),
+    slow: url.searchParams.has("slow")
+  }));
 });
 
 // ── The pages ───────────────────────────────────────────────────────────
@@ -240,7 +246,7 @@ const page = (app, body) => `<!DOCTYPE html>
 
 // Krater's lead patch is its own: this one sets --cmdk-accent to a teal, so the
 // bar wears Krater and not Weave's grape.
-const kraterHome = ({ dead = false } = {}) => `<!DOCTYPE html>
+const kraterHome = ({ dead = false, slow = false } = {}) => `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -263,7 +269,7 @@ const kraterHome = ({ dead = false } = {}) => `<!DOCTYPE html>
 
   <pw-command-bar local-search="/search.json" app-name="Krater">
     <script type="application/json" data-command-bar-registry>
-      { "apps": [ { "key": "weave", "name": "Weave", "origin": "${WEAVE}", "search": "/admin/search.json" }${dead ? ', { "key": "quilt", "name": "Quilt", "origin": "http://localhost:4399", "search": "/search.json" }' : ""} ] }
+      { "apps": [ { "key": "weave", "name": "Weave", "origin": "${WEAVE}", "search": "/admin/search.json${slow ? "?slow=1" : ""}" }${dead ? ', { "key": "quilt", "name": "Quilt", "origin": "http://localhost:4399", "search": "/search.json" }' : ""} ] }
     </script>
 
     <dialog class="cmdk" data-command-bar-dialog closedby="any" aria-label="Search and commands">
