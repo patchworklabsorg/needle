@@ -112,13 +112,42 @@ pw-command-bar {
   scrollbar-color: var(--color-seam) transparent;
 }
 
+/* ── Each app is a patch ────────────────────────────────────────────────
+ *
+ * The registry gives every app one hue, by token name, and the bar sets it on
+ * the section and on any row that opens that app as --cmdk-patch. It is the
+ * one thing the bar draws that the apps do not: which cloth a row is cut
+ * from. Everything it carries is also written in words, so the colour is
+ * never the only way to know.
+ */
+
 .cmdk-section-title {
-  padding: 0.5rem 0.625rem 0.25rem;
+  display: flex;
+  align-items: center;
+  gap: 0.4375rem;
+  padding: 0.625rem 0.625rem 0.3125rem;
   font-size: 0.6875rem;
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--color-ink-faint);
+}
+
+/* A small square of the app's cloth, with a stitch around it. */
+.cmdk-patch {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 2px;
+  background-color: var(--cmdk-patch, var(--color-ink-faint));
+  box-shadow: 0 0 0 1px light-dark(rgb(255 255 255 / 0.7), rgb(0 0 0 / 0.5)),
+              0 0 0 2px var(--cmdk-patch, var(--color-ink-faint));
+  opacity: 0.9;
+}
+
+/* The groups need air between them, or four apps read as one long list. */
+.cmdk-section + .cmdk-section {
+  margin-top: 0.125rem;
 }
 
 /* A row is a <button>, so it carries the browser's own border, background and
@@ -162,6 +191,12 @@ pw-command-bar {
   background-color: var(--cmdk-accent-soft, var(--color-panel));
 }
 
+/* A selected row of this app uses the app's lead patch; a selected row that
+ * opens somewhere else keeps the neutral fill, so the two never look alike. */
+.cmdk-item--peer[aria-selected="true"] {
+  background-color: var(--color-panel);
+}
+
 .cmdk-item[aria-selected="true"] > svg {
   color: var(--cmdk-accent, var(--color-ink-soft));
 }
@@ -203,35 +238,55 @@ pw-command-bar {
  * a seam line on the leading edge, and the app's name at the end of the row.
  */
 
-/* The seam marks the row as one that leaves. It uses ink, not --color-seam:
- * seam against paper is nearly invisible in dark mode, and this is one of the
- * two things telling the person they are about to change app. */
+/* A row that leaves this app carries a thread of the app it opens, down its
+ * leading edge. Dashed, because in this house a dashed line is a seam, and
+ * crossing from one app to another is the seam. */
+/* A row that leaves this app carries a short dashed thread down its leading
+ * edge, in the colour of the app it opens. A left border would follow the
+ * row's rounded corners and read as a broken arc, so the thread is drawn as
+ * its own straight line inside the row. */
 .cmdk-item--peer {
-  border-left: 2px dashed var(--color-ink-faint);
-  padding-left: calc(0.625rem - 2px);
+  position: relative;
 }
 
-.cmdk-item--peer[aria-selected="true"] {
-  border-left-color: var(--cmdk-accent, var(--color-ink));
+.cmdk-item--peer::before {
+  content: "";
+  position: absolute;
+  inset-block: 0.3125rem;
+  inset-inline-start: 0.1875rem;
+  width: 2px;
+  border-radius: 1px;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    var(--cmdk-patch, var(--color-ink-faint)) 0 3px,
+    transparent 3px 6px
+  );
 }
 
 /* "opens Weave", not "opens weave": the app's name is a proper noun, and the
  * section heading above it already says Weave. */
 .cmdk-item-away {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.25rem;
   flex: none;
   font-size: 0.6875rem;
   font-weight: 600;
   letter-spacing: 0.02em;
-  color: var(--color-ink-soft);
-  border: 1px dashed var(--color-seam);
-  border-radius: 999px;
-  padding: 0.0625rem 0.5rem;
+  color: var(--color-ink-faint);
   white-space: nowrap;
 }
 
+/* The arrow is the quick read and the words are the proof, so the arrow sits
+ * in the app's own colour and the words stay quiet. */
+.cmdk-item-arrow {
+  font-size: 0.8125rem;
+  line-height: 1;
+  color: var(--cmdk-patch, var(--color-ink-faint));
+}
+
 .cmdk-item--peer[aria-selected="true"] .cmdk-item-away {
-  color: var(--cmdk-accent, var(--color-ink-soft));
-  border-color: currentColor;
+  color: var(--color-ink-soft);
 }
 
 /* An app that did not answer, or one still being asked. Not a button: there
