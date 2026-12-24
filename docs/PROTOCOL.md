@@ -345,6 +345,15 @@ and nothing in the browser says so, so the picks in that page stay until another
 person signs in and their page takes the key. An app that can tell (a 401 from
 its own endpoint, a backchannel logout) calls `forgetRecent()` then.
 
+The other thing the bar cannot reach is a sign-out from a page that carries no
+bar: a gate the app shows before the person is let in, on a layout of its own.
+`forgetRecent()` is a method on the element, and there is no element there. The
+picks of the person who just left then stay in `localStorage` until a page
+loads for somebody. Nothing is shown to that somebody, because their first page
+claims the key before the bar draws anything, so what is left is the rows of a
+browser nobody is signed in to, not a leak to the next person. An app that signs
+people out from such a page either puts the bar on it, hidden, or accepts that.
+
 An app leaves `search` out of **its own** entry when it writes the page's registry
 block: the server drops that one key from the entry whose `key` is the app's own,
 the same place it drops the `$` notes. **`apps.json` itself is not edited.** The

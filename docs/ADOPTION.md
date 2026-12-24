@@ -105,6 +105,20 @@ check.
 
 7. Add the peers to `connect-src` in the content security policy.
 
+8. Answer `/id/<id>` for **every** shape in the app's own `idPatterns`, not only
+   for its encoded ids. The bar reads those patterns and draws "Open … in <app>"
+   as the first row, selected, so Enter goes straight to this route from any app
+   in Patchwork. A shape the route cannot resolve is a dead row under Enter, and
+   the bar cannot know that: it never asks the app whether the id exists.
+
+   Weave had exactly this. Its pattern covers the `PWL…` Weave ID, which carries
+   no prefix and no separator, so the lookup that splits an encoded id on `_`
+   could not be asked about it and the route answered 404. The search endpoint
+   resolved the same id by another path, so one row worked and the other did
+   not. Resolve a merged or renamed id to the record it now names, and keep the
+   404 for an id the person may not open: it must look the same as one that does
+   not exist.
+
 ### Keep these
 
 They are in Weave today and must survive:
