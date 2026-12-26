@@ -806,6 +806,7 @@ export class CommandBar extends HTMLElement {
       item.classList.add("cmdk-item--peer");
       item.dataset.href = source.origin;
       item.dataset.newTab = "true";
+      item.dataset.signIn = "";
       item.querySelector("[data-label]").textContent = `Sign in to ${source.name} to search it`;
       item.querySelector("[data-hint]").textContent = new URL(source.origin).host;
       // This row certainly leaves the app, so it carries the same mark as any
@@ -891,12 +892,15 @@ export class CommandBar extends HTMLElement {
     }
     if (!href) return;
 
-    this.#remember(
-      href,
-      item.querySelector("[data-label]")?.textContent?.trim() ||
-        item.querySelector(".cmdk-item-label")?.textContent?.trim(),
-      item.querySelector("[data-hint]")?.textContent?.trim()
-    );
+    // A sign-in row is untrue as soon as the person signs in, so it is not kept.
+    if (item.dataset.signIn === undefined) {
+      this.#remember(
+        href,
+        item.querySelector("[data-label]")?.textContent?.trim() ||
+          item.querySelector(".cmdk-item-label")?.textContent?.trim(),
+        item.querySelector("[data-hint]")?.textContent?.trim()
+      );
+    }
 
     // A static row in the page carries a plain path ("/profile"), so it must
     // be resolved against this page before its origin can be compared. Without
