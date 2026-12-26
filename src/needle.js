@@ -458,8 +458,7 @@ export class CommandBar extends HTMLElement {
    * server from a file in this repo, the same trusted path as the origin
    * allowlist, so a pattern from it is compiled, not treated as hostile. */
   #idOwner(query) {
-    // internal-docs says a prefix is 2 to 6 letters, but Weave ships
-    // `takeout_` and `rvkcall_`, which are 7. The bar matches what exists.
+    // internal-docs allows a prefix of 2 to 8 letters.
     const encoded = query.match(/^([A-Za-z]{2,8})_([A-Za-z0-9]{4,})$/);
     if (encoded) {
       const prefix = encoded[1].toLowerCase();
