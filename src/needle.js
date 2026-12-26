@@ -21,9 +21,6 @@ const PEER_TIMEOUT_MS = 2500;
 const DEBOUNCE_MS = 180;
 const MIN_LENGTH = 2;
 
-/** Rows the bar draws itself, with no template in the host page. */
-const BUILT_IN_ICON = "circle-dot";
-
 export class CommandBar extends HTMLElement {
   #dialog;
   #input;
@@ -47,8 +44,6 @@ export class CommandBar extends HTMLElement {
   /** Every app the registry names: where a row may point, and what to call it. */
   #apps = [];
   #ready = false;
-  /** Query whose results are currently drawn, so a late reply cannot overwrite a newer one. */
-  #drawnFor = "";
 
   connectedCallback() {
     // connectedCallback runs again on every insertion; setup must be idempotent.
@@ -201,7 +196,6 @@ export class CommandBar extends HTMLElement {
         name: app.name || app.key,
         origin,
         url,
-        icon: app.icon,
         hue: this.#hueOf(app.hue)
       });
     }
@@ -617,7 +611,6 @@ export class CommandBar extends HTMLElement {
 
   #draw(query, found, failed, pending = 0) {
     if (query !== this.#query) return; // a newer query is already in the box
-    this.#drawnFor = query;
 
     // Peers answer one at a time, and each answer redraws. Hold the row the
     // person moved to, so a slow app landing a moment before they press Enter
@@ -720,9 +713,6 @@ export class CommandBar extends HTMLElement {
     return section;
   }
 
-  // Every app is a patch of one colour, named by a token so it follows the
-  // light and dark values the host app already sets. This is the one thing the
-  // bar draws that the apps do not: which cloth a row is cut from.
   #paint(element, hue) {
     if (hue) element.style.setProperty("--cmdk-patch", `var(--color-${hue})`);
   }
@@ -824,7 +814,6 @@ export class CommandBar extends HTMLElement {
 
   #clearResults() {
     this.#resultsPane.replaceChildren();
-    this.#drawnFor = "";
     this.#emptyNote.hidden = this.#visibleItems().length > 0;
   }
 
@@ -1009,14 +998,10 @@ export class CommandBar extends HTMLElement {
       return true;
     }
     this.#recent = [];
-    // This page names nobody, so it keeps nothing, and leaves the browser an
-    // empty copy that belongs to nobody.
-    if (!person) {
-      this.#claimRecent("");
-      return false;
-    }
     // Somebody else's copy, or none yet. Either way this person takes the key,
-    // which both removes what was there and tells the tab behind to clear.
+    // which both removes what was there and tells the tab behind to clear. A
+    // page that names nobody (person is "") leaves an empty copy that belongs
+    // to nobody.
     this.#claimRecent(person);
     return false;
   }

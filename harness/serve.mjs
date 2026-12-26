@@ -42,8 +42,6 @@ const SESSIONS = {
   member: { who: "You (no admin rights)", searches: false }
 };
 
-const TYPES = { user: "Users", group: "Groups" };
-
 const send = (response, status, type, body, headers = {}) => {
   // Never cache: the harness exists to see the file you just edited.
   response.writeHead(status, { "content-type": type, "cache-control": "no-store", ...headers });
