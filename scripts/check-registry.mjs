@@ -17,11 +17,9 @@ const registry = JSON.parse(readFileSync(join(root, "registry/apps.json"), "utf8
 const problems = [];
 const fail = (where, message) => problems.push(`${where}: ${message}`);
 
-// internal-docs says "Use 2 to 6 lowercase letters. Do not end a prefix with
-// a digit." Weave ships two that are 7 long, `takeout` and `rvkcall`, so the
-// registry takes 2 to 8 and the component matches the same. Letters only
-// already satisfies the second half of the rule.
-// Reconciling the rule with the code is tracked against Weave, not here.
+// internal-docs says "Use 2 to 8 lowercase letters. Do not end a prefix with
+// a digit." The component matches the same. Letters only already satisfies the
+// second half of the rule.
 const PREFIX = /^[a-z]{2,8}$/;
 const HUE = /^[a-z][a-z-]*$/;
 const KEY = /^[a-z][a-z0-9-]*$/;
@@ -91,7 +89,7 @@ for (const [envName, env] of Object.entries(registry.environments ?? {})) {
 
     for (const prefix of app.prefixes ?? []) {
       if (!PREFIX.test(prefix)) {
-        fail(at, `prefix "${prefix}" must be 2 to 6 lowercase letters`);
+        fail(at, `prefix "${prefix}" must be 2 to 8 lowercase letters`);
       }
       const other = seenPrefix.get(prefix);
       if (other) {

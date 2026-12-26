@@ -42,8 +42,6 @@ const SESSIONS = {
   member: { who: "You (no admin rights)", searches: false }
 };
 
-const TYPES = { user: "Users", group: "Groups" };
-
 const send = (response, status, type, body, headers = {}) => {
   // Never cache: the harness exists to see the file you just edited.
   response.writeHead(status, { "content-type": type, "cache-control": "no-store", ...headers });
@@ -57,6 +55,9 @@ const file = async (response, path, type) => {
     send(response, 404, "text/plain", "not found");
   }
 };
+
+const escapeHtml = (text) =>
+  text.replace(/[&<>"']/g, (character) => `&#${character.charCodeAt(0)};`);
 
 const cookies = (request) =>
   Object.fromEntries(
@@ -126,9 +127,10 @@ const weave = createServer(async (request, response) => {
         path: `${SELVAGE}/admin/members/${person.pid}` }
     ]);
 
-    // A slow app must not hold up the bar: ?slow=1 proves the peer deadline.
+    // A slow app must not hold up the bar: ?slow=1 answers after the peer
+    // deadline (PEER_TIMEOUT_MS, 2500 ms), so the bar gives up on Weave.
     if (url.searchParams.get("slow")) {
-      await new Promise((resolve) => setTimeout(resolve, 1600));
+      await new Promise((resolve) => setTimeout(resolve, 3500));
     }
     return send(response, 200, "application/json", JSON.stringify(rows), cors);
   }
@@ -150,14 +152,19 @@ const weave = createServer(async (request, response) => {
 
   // Where a pasted public id lands. Each app answers for its own prefixes.
   if (url.pathname.startsWith("/id/")) {
-    const id = decodeURIComponent(url.pathname.slice(4));
+    let id;
+    try {
+      id = decodeURIComponent(url.pathname.slice(4));
+    } catch {
+      return send(response, 400, "text/plain", "not a valid id");
+    }
     const person = PEOPLE.find((candidate) => candidate.pid.toLowerCase() === id.toLowerCase());
     if (person) {
       return send(response, 302, "text/plain", "", { location: person.path });
     }
     return send(response, 404, "text/html", page("Weave", `
       <h1>No record with that id</h1>
-      <p class="muted">${id}</p>
+      <p class="muted">${escapeHtml(id)}</p>
       <p class="landed">The command bar knew the prefix was Weave's, and Weave decided the rest.</p>
     `));
   }
